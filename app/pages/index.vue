@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { ProductSummary, Category, Article } from '~~/server/catalog/types'
+import type { HomeCampaign } from '~~/shared/campaign'
 import { ORGANISATION } from '~~/shared/organisation'
 
 /**
@@ -25,9 +26,9 @@ const localePath = useLocalePath()
 
 const query = computed(() => ({ locale: locale.value }))
 
-// Fetched together: three sequential round trips would delay the first paint of
+// Fetched together: four sequential round trips would delay the first paint of
 // the page everything else links from.
-const [{ data: products }, { data: categories }, { data: articles }] = await Promise.all([
+const [{ data: products }, { data: categories }, { data: articles }, { data: promotion }] = await Promise.all([
   useFetch<{ items: ProductSummary[] }>('/api/catalog/products', {
     query: computed(() => ({ ...query.value, perPage: 8, inStock: true })),
     default: () => ({ items: [] }),
@@ -40,11 +41,18 @@ const [{ data: products }, { data: categories }, { data: articles }] = await Pro
     query,
     default: () => ({ articles: [] }),
   }),
+  // The running campaign (shared/campaign.ts). Null whenever it cannot be shown
+  // truthfully — and then the page renders exactly as it does without one.
+  useFetch<{ campaign: HomeCampaign | null }>('/api/content/campaign', {
+    query,
+    default: () => ({ campaign: null }),
+  }),
 ])
 
 const featured = computed(() => products.value?.items?.slice(0, 8) ?? [])
 const tiles = computed(() => categories.value?.categories?.slice(0, 4) ?? [])
 const latest = computed(() => articles.value?.articles?.slice(0, 3) ?? [])
+const campaign = computed(() => promotion.value?.campaign ?? null)
 
 /** Only the countries the fleet actually reaches. Nothing aspirational. */
 const deliversTo = ORGANISATION.deliversTo.join(' · ')
@@ -73,6 +81,11 @@ useSeoMeta({
         <NuxtLink :to="localePath('/guide')" class="btn-secondary">{{ $t('home.cta_guide') }}</NuxtLink>
       </div>
     </section>
+
+    <!-- The campaign, under the hero rather than instead of it: the h1 keeps
+         saying what the shop is. Its overlay is client-only and shown once. -->
+    <MagicCampaign v-if="campaign" :campaign="campaign" />
+    <MagicCampaignOverlay v-if="campaign" :campaign="campaign" />
 
     <!-- Why here rather than a marketplace. Specific, and checkable. -->
     <section class="border-y border-surface-border bg-surface-sunken">

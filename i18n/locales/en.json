@@ -244,6 +244,36 @@
     "undo_failed": "That item could not be restored.",
     "withdrawn": "We have taken what is no longer for sale out of your basket: {names}."
   },
+  "campaign": {
+    "buy_now": "Buy now",
+    "close": "Close this offer",
+    "code_copied": "Code copied",
+    "condition": "Valid on baskets containing only Magic Inner Tubes.",
+    "copy_code": "Copy code",
+    "cta": "Discover the inner tube",
+    "eyebrow": "New",
+    "fits": "Fits every",
+    "free_shipping": "Free shipping",
+    "headline": "The magic inner tube.",
+    "limited_time": "Limited time",
+    "line_adventure": "Don't stop the adventure.",
+    "line_protect": "Protect yourself from punctures.",
+    "min_order": "On orders from {amount}.",
+    "price": "Price",
+    "remaining": {
+      "few": "Only {count} free deliveries left",
+      "many": "Only {count} free deliveries left",
+      "one": "Only {count} free delivery left",
+      "other": "Only {count} free deliveries left",
+      "two": "Only {count} free deliveries left",
+      "zero": "Only {count} free deliveries left"
+    },
+    "see_product": "See the product",
+    "timer_note": "This offer closes by itself after {seconds} seconds. Hover over it or move through it with the keyboard to stop the countdown.",
+    "until": "Until {date}",
+    "visual_alt": "Magic Inner Tube 20 × 4.0 campaign picture: the inner tube inside a protective halo, facing nails and thorns.",
+    "with_code": "with code"
+  },
   "cgv": {
     "data_link": "Privacy policy",
     "data_p1": "To process an order we need your name, email address, phone number and delivery address. That data is processed by VITESSE ECO as data controller, in order to perform the contract between us, and it is neither sold nor rented.",
