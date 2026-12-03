@@ -104,12 +104,25 @@ const basketProductIds = computed(() =>
   [...new Set(cart.lines.value.map((line) => line.productId))].sort().join(',')
 )
 
+/**
+ * The delivery and payment the customer had chosen when the LINES changed under
+ * an unchanged address, given back if the new list still offers that delivery.
+ * A line withdrawn at checkout changes the basket, which re-asks the options:
+ * the choice was dropped with them, and the remaining lines were never priced —
+ * "choose a delivery method" under a method the customer had just chosen. A new
+ * address still asks the customer again.
+ */
+const carriedChoice: { shipping: string | null; payment: 'stripe' | 'paypal' | 'cod' | 'in_store' | null } = {
+  shipping: null,
+  payment: null,
+}
+
 // Delivery options follow the address and the basket, and are re-asked
 // whenever either changes — a method that served the old postcode, or the old
 // basket, may not serve the new one.
 watch(
   () => [destination.country, destination.postalCode, shippingAttempt.value, basketProductIds.value] as const,
-  async (_current, _previous, onCleanup) => {
+  async (current, previous, onCleanup) => {
     // Typing a postcode asks once per keystroke past the third, and the
     // answers can come back in any order. Only the latest address may write:
     // an earlier lookup landing late, or failing late, would otherwise put its
@@ -118,6 +131,14 @@ watch(
     onCleanup(() => {
       superseded = true
     })
+    const sameAddress = current[0] === previous[0] && current[1] === previous[1]
+    if (!sameAddress) {
+      carriedChoice.shipping = null
+      carriedChoice.payment = null
+    } else if (selectedShipping.value) {
+      carriedChoice.shipping = selectedShipping.value
+      carriedChoice.payment = selectedPayment.value
+    }
     selectedShipping.value = null
     shippingOptions.value = []
     shippingError.value = null
@@ -151,10 +172,19 @@ watch(
         selectedPayment.value = pendingRestore.payment
         pendingRestore.payment = null
       }
+    } else if (carriedChoice.shipping && result.methods.some((option) => option.code === carriedChoice.shipping)) {
+      // Same address, other lines, and still offered: kept. Payment follows;
+      // one no longer offered falls back by the watcher below.
+      selectedShipping.value = carriedChoice.shipping
+      if (carriedChoice.payment) selectedPayment.value = carriedChoice.payment
     } else if (result.methods.length === 1) {
       // Exactly one option is not a choice; selecting it saves a pointless click.
       selectedShipping.value = result.methods[0]!.code
     }
+    // Asked and answered: what was carried has been given back or no longer
+    // applies, and must not come back with some later answer.
+    carriedChoice.shipping = null
+    carriedChoice.payment = null
   }
 )
 
