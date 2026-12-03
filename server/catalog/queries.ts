@@ -30,6 +30,12 @@ const IMAGE = `{
  */
 const PRICES_BY_COUNTRY = `pricesByCountry[]{ country, price, compareAtPrice }`
 
+/** One campaign picture per language; parse picks the request's language. */
+const CAMPAIGN_IMAGE = `campaignImage{
+    "fr": fr ${IMAGE}, "en": en ${IMAGE}, "nl": nl ${IMAGE},
+    "de": de ${IMAGE}, "es": es ${IMAGE}, "ar": ar ${IMAGE}
+  }`
+
 export const PRODUCT_SUMMARY = `{
   _id,
   "slug": slug.current,
@@ -46,7 +52,8 @@ export const PRODUCT_SUMMARY = `{
   isFeatured,
   "brand": brand->{ "slug": slug.current, name },
   "category": category->{ "slug": slug.current, name },
-  "image": images[0] ${IMAGE}
+  "image": images[0] ${IMAGE},
+  "campaignImage": ${CAMPAIGN_IMAGE}
 }`
 
 export const PRODUCT_DETAIL = `{
@@ -78,10 +85,7 @@ export const PRODUCT_DETAIL = `{
   "category": category->{ "slug": slug.current, name },
   "image": images[0] ${IMAGE},
   "images": images[] ${IMAGE},
-  "campaignImage": campaignImage{
-    "fr": fr ${IMAGE}, "en": en ${IMAGE}, "nl": nl ${IMAGE},
-    "de": de ${IMAGE}, "es": es ${IMAGE}, "ar": ar ${IMAGE}
-  }
+  "campaignImage": ${CAMPAIGN_IMAGE}
 }`
 
 export const CATEGORY = `{

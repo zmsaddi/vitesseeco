@@ -27,7 +27,10 @@ export interface ProductSummary {
   id: string
   slug: string
   name: string
-  /** null when the product has no photograph yet. */
+  /**
+   * The product's main image on the site: this language's campaign picture
+   * when there is one, otherwise the first photo. null when there is neither.
+   */
   image: ProductImage | null
   price: Cents
   /** Only present when it is genuinely higher than `price`. */
@@ -97,10 +100,10 @@ export interface ProductDetail extends ProductSummary {
   specifications: ProductSpecifications
   images: ProductImage[]
   /**
-   * A campaign visual in the page's language, shown first in the gallery only.
-   * Kept out of `images` on purpose: the Merchant feed, the listing cards and
-   * the structured data keep the clean product photo, because Google treats
-   * text over a product image as a promotional overlay.
+   * A campaign visual in the page's language: the main `image` on the site and
+   * first in the gallery. Kept out of `images` on purpose: the Merchant feed
+   * and the structured data keep the clean product photo, because Google
+   * treats text over a product image as a promotional overlay.
    */
   campaignImage: ProductImage | null
   videoUrl: string | null
