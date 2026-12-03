@@ -137,6 +137,10 @@ describe('suggesting a market from the visitor country', () => {
     expect(getMarket('AT')?.vatRateBp).toBe(2000)
   })
 
+  it('charges 20% in every market, as the owner decided on 2026-12-03', () => {
+    for (const market of MARKETS) expect(market.vatRateBp, market.country).toBe(2000)
+  })
+
   it('suggests nothing for a country we do not serve', () => {
     expect(marketForVisitorCountry('US')).toBeNull()
     expect(marketForVisitorCountry(undefined)).toBeNull()
@@ -177,9 +181,11 @@ describe('applying a market rule to a price', () => {
 })
 
 describe('the VAT-neutral suggestion', () => {
-  const fr = getMarket('FR')!
-  const de = getMarket('DE')!
-  const nl = getMarket('NL')!
+  // The arithmetic is proven on each country's own legal rate, stated here,
+  // because the shop's table may charge one rate everywhere (see markets.ts).
+  const fr = { ...getMarket('FR')!, vatRateBp: 2000 }
+  const de = { ...getMarket('DE')!, vatRateBp: 1900 }
+  const nl = { ...getMarket('NL')!, vatRateBp: 2100 }
 
   it('is the same price in the same market', () => {
     const base = fromEuros(1000)

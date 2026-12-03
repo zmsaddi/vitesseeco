@@ -41,8 +41,16 @@ export interface MarketDefinition {
   /** The site version that addresses this market. */
   locale: LocaleCode
   /**
-   * Standard VAT rate in basis points (20.00% = 2000). This is law rather than a
-   * business decision, so it lives in code and changes by deploy.
+   * The VAT rate the shop charges in this market, in basis points (20.00% =
+   * 2000). It lives in code and changes by deploy.
+   *
+   * Which rate applies is the shop's tax position, not just the destination's
+   * law: below the EU threshold for cross-border sales to consumers (EUR 10,000
+   * a year, all EU countries together — VAT Directive art. 59c) and without an
+   * OSS registration, a French seller charges French VAT to every EU customer.
+   * Past the threshold, or once registered for OSS, each destination's own
+   * rate applies (BE 21, LU 17, NL 21, DE 19, ES 21, AT 20) and this table must
+   * change with it.
    */
   vatRateBp: number
   /**
@@ -64,14 +72,20 @@ export interface MarketDefinition {
 
 export const DEFAULT_MARKET_COUNTRY = 'FR'
 
-/** VAT rates as of July 2026. */
+/**
+ * Every market at France's 20%: the owner's decision of 2026-12-03 ("VAT is
+ * always 20%, across the whole site"), which holds while the shop sells under
+ * the EU threshold described on `vatRateBp`. Prices are typed gross and never
+ * derived from this rate, so changing it moves no price — only the VAT read
+ * out of a total on orders, receipts and the export.
+ */
 export const MARKETS: readonly MarketDefinition[] = [
   { country: 'FR', locale: 'fr', vatRateBp: 2000, primary: true, domain: 'vitesse-eco.fr' },
-  { country: 'BE', locale: 'fr', vatRateBp: 2100, primary: false, domain: 'vitesse-eco.be' },
-  { country: 'LU', locale: 'fr', vatRateBp: 1700, primary: false },
-  { country: 'NL', locale: 'nl', vatRateBp: 2100, primary: true, domain: 'vitesse-eco.nl' },
-  { country: 'DE', locale: 'de', vatRateBp: 1900, primary: true, domain: 'vitesse-eco.de' },
-  { country: 'ES', locale: 'es', vatRateBp: 2100, primary: true, domain: 'vitesse-eco.es' },
+  { country: 'BE', locale: 'fr', vatRateBp: 2000, primary: false, domain: 'vitesse-eco.be' },
+  { country: 'LU', locale: 'fr', vatRateBp: 2000, primary: false },
+  { country: 'NL', locale: 'nl', vatRateBp: 2000, primary: true, domain: 'vitesse-eco.nl' },
+  { country: 'DE', locale: 'de', vatRateBp: 2000, primary: true, domain: 'vitesse-eco.de' },
+  { country: 'ES', locale: 'es', vatRateBp: 2000, primary: true, domain: 'vitesse-eco.es' },
   // Austria reads the German pages and is priced with Germany, as Belgium is
   // with France: no URL of its own, so no price list of its own.
   { country: 'AT', locale: 'de', vatRateBp: 2000, primary: false },
