@@ -470,6 +470,16 @@
     {
       "code": "FIXTURE10", "discountType": "percentage", "discountValue": 10,
       "minOrderAmount": null, "maxUses": null, "validFrom": null, "validUntil": null, "isActive": true
+    },
+    {
+      "code": "FIXTUREFREESHIP", "discountType": "free_shipping", "discountValue": null,
+      "minOrderAmount": null, "maxUses": null, "validFrom": null, "validUntil": null, "isActive": true,
+      "applicableProductIds": null
+    },
+    {
+      "code": "FIXTUREEXPIRED", "discountType": "free_shipping", "discountValue": null,
+      "minOrderAmount": null, "maxUses": 100, "validFrom": null, "validUntil": "2026-01-31T23:59:59.000Z", "isActive": true,
+      "applicableProductIds": null
     }
   ],
   "articles": [

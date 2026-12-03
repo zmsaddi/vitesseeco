@@ -12,10 +12,34 @@
  * moves, so "received" and "paid" are different words on this page by design.
  * A failed payment keeps the basket — the retry costs one click, not a
  * rebuild of the cart.
+ *
+ * A direct purchase ("buy now") never empties the basket at all: it bought one
+ * product, not the basket. It comes back with its line in the address — put
+ * there by the checkout for cash and PayPal, and by the server into the URL
+ * Stripe returns to — rather than as a marker in storage, because a bank's app
+ * can hand the return to a new tab where nothing the checkout tab stored
+ * exists, and the basket would be emptied there by mistake.
  */
+import { buyNowQuery } from '~~/shared/buyNow'
+import { readBuyNow } from '~~/shared/readBuyNow'
+
 const route = useRoute()
 const localePath = useLocalePath()
 const { t } = useI18n()
+
+const direct = computed(() => readBuyNow(route.query))
+/**
+ * Any `buy` in the address keeps the basket, even one that does not read: a
+ * basket kept by mistake costs a click, one emptied by mistake costs the
+ * customer what they had put together.
+ */
+const keepsBasket = computed(() => direct.value.kind !== 'none')
+/** A failed direct purchase is retried as itself, not as a basket checkout. */
+const retryPath = computed(() =>
+  direct.value.kind === 'valid'
+    ? localePath({ path: '/commande', query: buyNowQuery(direct.value.line, direct.value.promo.code) })
+    : localePath('/commande')
+)
 
 const orderNumber = computed(() => {
   const value = Array.isArray(route.query.order) ? route.query.order[0] : route.query.order
@@ -106,9 +130,10 @@ onMounted(async () => {
   }
 
   if (!sessionId.value) {
-    // Cash or collection: the order is agreed, the basket has done its job.
+    // Cash or collection: the order is agreed, the basket has done its job —
+    // unless it was not the basket that was bought.
     offerGoogleReviewsOptIn(mirrorEmail, mirrorCountry)
-    useCart().clear()
+    if (!keepsBasket.value) useCart().clear()
     clearCheckoutStore()
     return
   }
@@ -128,7 +153,7 @@ onMounted(async () => {
   // review invitation — and only then has the mirror finished its work.
   if (payState.value !== 'failed') {
     offerGoogleReviewsOptIn(mirrorEmail, mirrorCountry)
-    useCart().clear()
+    if (!keepsBasket.value) useCart().clear()
     clearCheckoutStore()
   }
 })
@@ -192,7 +217,7 @@ useSeoMeta({ title: () => heading.value, robots: 'noindex' })
 
       <div class="mt-8 flex flex-wrap justify-center gap-3">
         <template v-if="payState === 'failed'">
-          <NuxtLink :to="localePath('/commande')" class="btn-primary">
+          <NuxtLink :to="retryPath" class="btn-primary">
             {{ $t('confirmation.retry') }}
           </NuxtLink>
           <NuxtLink :to="localePath('/panier')" class="btn-secondary">

@@ -79,5 +79,26 @@ export function useFormatPrice() {
     )
   }
 
-  return { formatCents, formatDecimal, formatPercent }
+  /**
+   * A count shown beside a price ("37 left") — in the same digits the price is
+   * written in, so an Arabic page does not mix ٣٧ and 37 in one sentence.
+   * Normalised like a price: a thousands separator is the same space Node and
+   * Chrome disagree about.
+   */
+  function formatCount(value: number | null | undefined): string {
+    if (value === null || value === undefined || !Number.isFinite(value)) return ''
+    return normalise(new Intl.NumberFormat(formatLocale.value, { maximumFractionDigits: 0 }).format(value))
+  }
+
+  /**
+   * The CLDR plural category of a count in this locale ('one', 'few', …), for
+   * choosing the message that agrees with it. Arabic has six; a message key per
+   * category is how this codebase pluralises, because vue-i18n's `|` syntax is
+   * banned from the locale files (check:invariants).
+   */
+  function pluralCategory(value: number): Intl.LDMLPluralRule {
+    return new Intl.PluralRules(formatLocale.value).select(value)
+  }
+
+  return { formatCents, formatDecimal, formatPercent, formatCount, pluralCategory }
 }

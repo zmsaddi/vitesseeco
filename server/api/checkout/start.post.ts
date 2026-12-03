@@ -32,6 +32,7 @@ import { toDecimalString } from '../../../shared/money'
 import { AppError, ERROR_CODES } from '../../../shared/errors'
 import { localizedUrl } from '../../../shared/locales'
 import type { LocaleCode } from '../../../shared/locales'
+import { buyNowQuery } from '../../../shared/buyNow'
 import type { OrderStatus } from '../../../shared/schemas'
 
 export default defineRoute({
@@ -203,6 +204,18 @@ export default defineRoute({
       throw await closeAttempt(order.orderNumber, 'its stock hold lapsed before a session was opened')
     }
 
+    // A direct purchase ("buy now") comes back with its own line in the
+    // address, so the confirmation page knows the basket was not what was
+    // bought and leaves it alone — read from the URL because a bank's app can
+    // hand the return to a tab that never saw the checkout, where nothing that
+    // tab stored exists. Written from the lines being placed, never from words
+    // the browser chose; the schema holds a direct purchase to one line.
+    const [directLine] = body.cart.lines
+    const direct =
+      body.directPurchase && directLine
+        ? `&${new URLSearchParams(buyNowQuery(directLine, body.cart.promoCode)).toString()}`
+        : ''
+
     const session = await createCheckoutSession({
       orderNumber: order.orderNumber,
       orderId: order.id,
@@ -214,7 +227,7 @@ export default defineRoute({
       shippingCountry: body.shipping.destination.country,
       // The order number rides along so the confirmation page can greet the
       // customer with it — the session id alone names nothing a human keeps.
-      returnUrl: `${localizedUrl('/commande/confirmation', body.locale as LocaleCode)}?order=${order.orderNumber}&session={CHECKOUT_SESSION_ID}`,
+      returnUrl: `${localizedUrl('/commande/confirmation', body.locale as LocaleCode)}?order=${order.orderNumber}${direct}&session={CHECKOUT_SESSION_ID}`,
     })
 
     const outcome = await attachPaymentSession(order.id, { id: session.sessionId, payableUntil: session.expiresAt })

@@ -94,6 +94,19 @@ export function unavailableProducts(
 }
 
 /**
+ * Whether a refusal was about the promo code: one the server cannot read, or
+ * one it read and will not apply at placement (used up). Either way the order
+ * is refused for as long as the code is sent — the basket and a direct
+ * purchase both drop it on this answer, so the two cannot read it differently.
+ */
+export function refusesPromo(payload: ApiErrorPayload): boolean {
+  return (
+    payload.code === 'PROMO_EXHAUSTED' ||
+    (payload.details?.issues ?? []).some((issue) => issue.path === 'cart.promoCode')
+  )
+}
+
+/**
  * "15 minutes", "15 Minuten", "15 دقيقة" — Intl carries each language's plural
  * rules, which a locale file cannot: vue-i18n's plural separator is banned
  * there (check:langs).
