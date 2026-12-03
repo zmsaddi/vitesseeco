@@ -240,6 +240,20 @@ describe('parseProductDetail', () => {
     expect(parseProductDetail(DETAIL, context, [])?.campaignImage).toBeNull()
   })
 
+  it('makes the campaign picture the main image on the site, in its own language only', () => {
+    const campaignImage = { fr: { url: 'https://cdn.sanity.io/fr.png' }, nl: null }
+    const clean = parseProductSummary(VALID_PRODUCT, context)?.image?.url
+    expect(clean).toBeTruthy()
+    // Cards, basket and product page read `image`: the French campaign picture.
+    expect(parseProductSummary({ ...VALID_PRODUCT, campaignImage }, context)?.image?.url).toBe('https://cdn.sanity.io/fr.png')
+    // A language without its own picture keeps the photo, never the French one.
+    expect(parseProductSummary({ ...VALID_PRODUCT, campaignImage }, { ...context, locale: 'nl' })?.image?.url).toBe(clean)
+    // The detail's photo list — what JSON-LD reads — stays clean.
+    const detail = parseProductDetail({ ...DETAIL, campaignImage }, context, [])
+    expect(detail?.image?.url).toBe('https://cdn.sanity.io/fr.png')
+    expect(detail?.images.map((image) => image.url)).not.toContain('https://cdn.sanity.io/fr.png')
+  })
+
   it('returns a complete specifications object even when none was written', () => {
     // Consumers read spec fields directly; they must never be undefined.
     const product = parseProductDetail({ ...DETAIL, specifications: null }, context, [])

@@ -92,11 +92,11 @@ const rawProductSchema = z.object({
     .optional(),
   category: z.object({ slug: z.string(), name: localized }).nullable().optional(),
   image: imageSchema,
+  // One picture per language; absent languages are simply missing keys.
+  campaignImage: z.record(z.string(), imageSchema.optional()).nullable().optional(),
 })
 
 const rawProductDetailSchema = rawProductSchema.extend({
-  // One picture per language; absent languages are simply missing keys.
-  campaignImage: z.record(z.string(), imageSchema.optional()).nullable().optional(),
   sku: z.string().nullable().optional(),
   gtin: z.string().nullable().optional(),
   gtinAssembled: z.string().nullable().optional(),
@@ -345,7 +345,11 @@ export function parseProductSummary(document: unknown, context: ParseContext): P
     id: raw._id,
     slug: raw.slug,
     name,
-    image: toImage(raw.image, name),
+    // The owner's decision (2026-12-03): where a product has a campaign picture
+    // in this language, it is the product's main image across the site — cards,
+    // basket, product page. The clean photo stays first in `images`, which the
+    // structured data reads, and the Merchant feed has its own projection.
+    image: toImage(raw.campaignImage?.[context.locale] ?? null, name) ?? toImage(raw.image, name),
     price,
     compareAtPrice,
     productType: toProductType(raw.productType),
