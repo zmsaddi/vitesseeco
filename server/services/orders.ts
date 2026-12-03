@@ -22,6 +22,7 @@ import {
   type TransactionRunner,
 } from '../db/client'
 import { AppError, ERROR_CODES } from '../../shared/errors'
+import { add } from '../../shared/money'
 import { generateOrderNumber } from '../security/crypto'
 import type { OrderStatus } from '../../shared/schemas'
 import type { AddressInput } from '../../shared/schemas'
@@ -228,7 +229,8 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlacedOrder> {
           code: breakdown.promo.code,
           orderId,
           customerId: input.customer?.id ?? null,
-          discount: breakdown.discount,
+          // A free-shipping use is worth the delivery it waived, not nothing.
+          discount: add(breakdown.discount, breakdown.shippingWaived),
           maxUses: promoDefinition.maxUses,
         })
       }
@@ -302,6 +304,9 @@ async function findByIdempotencyKey(key: string, read?: SqlExecutor): Promise<Pl
       subtotal: row.subtotalCents as never,
       discount: row.discountCents as never,
       shipping: row.shippingCents as never,
+      // Not stored on the order: it only sizes the promotion's redemption row,
+      // which the original request already wrote. A replay writes none.
+      shippingWaived: 0 as never,
       total: row.totalCents as never,
       promo: row.promoCode ? { code: row.promoCode, applied: true } : null,
       shippingMethod: { code: row.shippingMethodCode, name: row.shippingMethodCode },

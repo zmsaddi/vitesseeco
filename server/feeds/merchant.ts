@@ -30,6 +30,7 @@ import { toDecimalString, fromEuros, add, type Cents } from '../../shared/money'
 import { groupId } from '../../shared/product-group'
 import { localizedUrl, type LocaleCode } from '../../shared/locales'
 import { marketForLocale } from '../../shared/markets'
+import { toShippingClass, type ShippingClass } from '../../shared/shippingClass'
 
 export type FeedLocale = Extract<LocaleCode, 'fr' | 'nl' | 'de' | 'es' | 'en'>
 
@@ -95,6 +96,7 @@ interface FeedProduct {
   compareAtPrice: number | null
   pricesByCountry: Array<{ country: string; price: number; compareAtPrice?: number | null }> | null
   productType: string | null
+  shippingClass: string | null
   color: Localized | null
   modelFamily: string | null
   sku: string | null
@@ -113,10 +115,12 @@ interface SellingTerms {
     postalCodePrefixes: string[] | null
     price: number | null
     freeAbove: number | null
+    shippingClass: string | null
   }> | null
 }
 
 interface ShippingRule {
+  shippingClass: ShippingClass
   country: string
   price: number
   postalPrefixes: string[]
@@ -133,6 +137,7 @@ function deliverableShipping(terms: SellingTerms): ShippingRule[] {
   for (const method of terms.shipping ?? []) {
     for (const country of method.zones ?? []) {
       rules.push({
+        shippingClass: toShippingClass(method.shippingClass),
         country: country.toUpperCase(),
         price: method.price ?? 0,
         postalPrefixes: (method.postalCodePrefixes ?? []).map((p) => p.replace(/\s/g, '').toUpperCase()),
@@ -218,14 +223,22 @@ export async function buildMerchantFeed(locale: FeedLocale): Promise<BuiltFeed> 
   const assemblyOffered = terms.assembly?.isOffered === true && (terms.assembly.feeEuros ?? 0) >= 0
   const assemblyFee = fromEuros(terms.assembly?.feeEuros ?? 0)
 
-  const shippingXml = shippingRules
-    .map(
-      (rule) =>
-        `\n    <g:shipping>\n      <g:country>${rule.country}</g:country>` +
-        rule.postalPrefixes.map((prefix) => `\n      <g:postal_code>${esc(prefix)}*</g:postal_code>`).join('') +
-        `\n      <g:price>${rule.price.toFixed(2)} EUR</g:price>\n    </g:shipping>`
-    )
-    .join('')
+  // Each item advertises the rates a basket of it alone would be quoted: a
+  // tube its postage, a bike the van. Built once per class, not per item.
+  const shippingXmlFor = (shippingClass: ShippingClass): string =>
+    shippingRules
+      .filter((rule) => rule.shippingClass === shippingClass)
+      .map(
+        (rule) =>
+          `\n    <g:shipping>\n      <g:country>${rule.country}</g:country>` +
+          rule.postalPrefixes.map((prefix) => `\n      <g:postal_code>${esc(prefix)}*</g:postal_code>`).join('') +
+          `\n      <g:price>${rule.price.toFixed(2)} EUR</g:price>\n    </g:shipping>`
+      )
+      .join('')
+  const shippingXml: Record<ShippingClass, string> = {
+    bulky: shippingXmlFor('bulky'),
+    parcel: shippingXmlFor('parcel'),
+  }
 
   const stats: FeedStats = {
     offers: 0,
@@ -310,7 +323,7 @@ export async function buildMerchantFeed(locale: FeedLocale): Promise<BuiltFeed> 
     }${product.modelFamily ? `\n    <g:item_group_id>${esc(groupId(product.modelFamily))}</g:item_group_id>` : ''}
     <g:google_product_category>${esc(googleCategory)}</g:google_product_category>${
       productType ? `\n    <g:product_type>${esc(productType)}</g:product_type>` : ''
-    }${shippingXml}
+    }${shippingXml[toShippingClass(product.shippingClass)]}
   </item>`
       }
 

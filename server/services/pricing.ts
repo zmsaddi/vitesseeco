@@ -25,8 +25,9 @@ import {
 import { AppError, ERROR_CODES } from '../../shared/errors'
 import type { LocaleCode } from '../../shared/locales'
 import { marketForLocale, type MarketDefinition } from '../../shared/markets'
-import { getProductNames, getProductsByIds, getPromo, shippingMethodsFor } from '../catalog'
+import { basketClassFor, getProductNames, getProductsByIds, getPromo, shippingMethodsFor } from '../catalog'
 import type { ProductSummary, ShippingMethod } from '../catalog/types'
+import type { ShippingClass } from '../../shared/shippingClass'
 import { db } from '../db/client'
 import { readAvailability } from './stock'
 import { countPromoRedemptions } from './promo'
@@ -56,6 +57,12 @@ export interface PriceBreakdown {
   subtotal: Cents
   discount: Cents
   shipping: Cents
+  /**
+   * What delivery would have cost before a free-shipping code waived it. Zero
+   * when nothing was waived. Kept so the redemption records what the code was
+   * worth — a free-shipping use is not a zero-value use.
+   */
+  shippingWaived: Cents
   total: Cents
   promo: { code: string; applied: boolean; reason?: string } | null
   shippingMethod: { code: string; name: string } | null
@@ -166,7 +173,7 @@ export async function priceBasket(request: PriceRequest): Promise<PriceBreakdown
 
   const subtotal = add(...lines.map((line) => line.lineTotal))
 
-  const promo = await resolvePromo(request.promoCode, subtotal)
+  const promo = await resolvePromo(request.promoCode, subtotal, productIds)
   const discount = promo.discount
 
   // Attribute the basket discount across lines by value, so a refund or a
@@ -178,7 +185,11 @@ export async function priceBasket(request: PriceRequest): Promise<PriceBreakdown
     })
   }
 
-  const shipping = await resolveShipping(request, subtotal, discount)
+  const quoted = await resolveShipping(request, subtotal, discount, basketClassFor(products, productIds))
+  // Free shipping waives the delivery line and nothing else: the goods keep
+  // their price, so a refund of a line later is the same figure either way.
+  const shipping = promo.freeShipping ? { ...quoted, price: ZERO } : quoted
+  const shippingWaived = promo.freeShipping ? quoted.price : ZERO
 
   const total = atLeastZero(add(subtract(subtotal, discount), shipping.price))
 
@@ -187,6 +198,7 @@ export async function priceBasket(request: PriceRequest): Promise<PriceBreakdown
     subtotal,
     discount,
     shipping: shipping.price,
+    shippingWaived,
     total,
     promo: promo.summary,
     shippingMethod: shipping.method ? { code: shipping.method.code, name: shipping.method.name } : null,
@@ -224,6 +236,8 @@ async function nameUnavailable(
 
 interface ResolvedPromo {
   discount: Cents
+  /** The code waives delivery instead of reducing the goods. */
+  freeShipping: boolean
   summary: { code: string; applied: boolean; reason?: string } | null
 }
 
@@ -234,12 +248,17 @@ interface ResolvedPromo {
  * previous build dropped a failed promotion and charged the customer the higher
  * total they had not agreed to.
  */
-async function resolvePromo(code: string | undefined, subtotal: Cents): Promise<ResolvedPromo> {
-  if (!code) return { discount: ZERO, summary: null }
+async function resolvePromo(
+  code: string | undefined,
+  subtotal: Cents,
+  productIds: readonly string[]
+): Promise<ResolvedPromo> {
+  if (!code) return { discount: ZERO, freeShipping: false, summary: null }
 
   const normalized = code.trim().toUpperCase()
   const reject = (reason: string): ResolvedPromo => ({
     discount: ZERO,
+    freeShipping: false,
     summary: { code: normalized, applied: false, reason },
   })
 
@@ -261,12 +280,21 @@ async function resolvePromo(code: string | undefined, subtotal: Cents): Promise<
     if (used >= definition.maxUses) return reject('exhausted')
   }
 
+  if (definition.discountType === 'free_shipping') {
+    // Scoped to products, it holds only when EVERY line is one of them. "Free
+    // delivery on the tube" must not become free delivery for the bike that was
+    // put in the same basket — the van costs what the van costs.
+    const scope = new Set(definition.applicableProductIds)
+    if (scope.size > 0 && !productIds.every((id) => scope.has(id))) return reject('not_applicable')
+    return { discount: ZERO, freeShipping: true, summary: { code: normalized, applied: true } }
+  }
+
   const discount =
     definition.discountType === 'percentage'
       ? applyPercentage(subtotal, definition.value)
       : (Math.min(definition.value, subtotal) as Cents)
 
-  return { discount, summary: { code: normalized, applied: true } }
+  return { discount, freeShipping: false, summary: { code: normalized, applied: true } }
 }
 
 interface ResolvedShipping {
@@ -285,16 +313,20 @@ interface ResolvedShipping {
 async function resolveShipping(
   request: PriceRequest,
   subtotal: Cents,
-  discount: Cents
+  discount: Cents,
+  basketClass: ShippingClass
 ): Promise<ResolvedShipping> {
   if (!request.shipping) return { price: ZERO, method: null }
 
+  // The class is the basket's, read from the catalogue — so a client cannot
+  // name the parcel rate for a basket with a bike in it.
   const eligible = await shippingMethodsFor(
     {
       country: request.shipping.country,
       ...(request.shipping.postalCode ? { postalCode: request.shipping.postalCode } : {}),
     },
-    request.locale
+    request.locale,
+    basketClass
   )
 
   const method = eligible.find((entry) => entry.code === request.shipping?.methodCode)

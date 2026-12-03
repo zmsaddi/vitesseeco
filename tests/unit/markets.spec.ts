@@ -131,6 +131,12 @@ describe('suggesting a market from the visitor country', () => {
     expect(marketForVisitorCountry('BE')?.country).toBe('FR')
   })
 
+  it('sends an Austrian to the German pages Austria is priced on', () => {
+    expect(marketForVisitorCountry('AT')?.country).toBe('DE')
+    expect(isServableMarket('AT', 'prefix')).toBe(false)
+    expect(getMarket('AT')?.vatRateBp).toBe(2000)
+  })
+
   it('suggests nothing for a country we do not serve', () => {
     expect(marketForVisitorCountry('US')).toBeNull()
     expect(marketForVisitorCountry(undefined)).toBeNull()

@@ -11,6 +11,10 @@ import {
 } from '../../server/catalog/parse'
 import { defaultMarket, getMarket, type MarketPriceRule } from '../../shared/markets'
 import { fromEuros } from '../../shared/money'
+import { basketShippingClass, toShippingClass } from '../../shared/shippingClass'
+import { basketClassFor } from '../../server/catalog'
+import { RETIRED_PRODUCT_SLUGS, retiredProductRedirects } from '../../shared/retiredProducts'
+import { LOCALES } from '../../shared/locales'
 
 const availability = new Map<string, number>([['p1', 3]])
 const context = {
@@ -74,6 +78,11 @@ describe('parseProductSummary', () => {
       color: 'Noir',
       available: 3,
     })
+  })
+
+  it('reads an unclassified product as bulky and a parcel as a parcel', () => {
+    expect(parseProductSummary(VALID_PRODUCT, context)?.shippingClass).toBe('bulky')
+    expect(parseProductSummary({ ...VALID_PRODUCT, shippingClass: 'parcel' }, context)?.shippingClass).toBe('parcel')
   })
 
   it('converts the authored euro price into cents', () => {
@@ -260,6 +269,12 @@ describe('parseShippingMethod', () => {
     expect(parseShippingMethod({ ...METHOD, name: {} }, 'fr')).toBeNull()
     warn.mockRestore()
   })
+
+  it('reads a method with no class as bulky, so postage is never offered by accident', () => {
+    expect(parseShippingMethod(METHOD, 'fr')?.shippingClass).toBe('bulky')
+    expect(parseShippingMethod({ ...METHOD, shippingClass: 'parcel' }, 'fr')?.shippingClass).toBe('parcel')
+    expect(parseShippingMethod({ ...METHOD, shippingClass: 'pallet' }, 'fr')?.shippingClass).toBe('bulky')
+  })
 })
 
 describe('parsePromo', () => {
@@ -295,6 +310,29 @@ describe('parsePromo', () => {
   it('treats a missing isActive as inactive', () => {
     const { isActive, ...withoutFlag } = PROMO
     expect(parsePromo(withoutFlag)?.isActive).toBe(false)
+  })
+
+  describe('free shipping', () => {
+    const FREE = { code: 'magicfree', discountType: 'free_shipping', isActive: true, maxUses: 100 }
+
+    it('needs no amount — it is worth whatever delivery would have cost', () => {
+      const promo = parsePromo(FREE)
+      expect(promo).toMatchObject({ code: 'MAGICFREE', discountType: 'free_shipping', value: 0, maxUses: 100 })
+      expect(parsePromo({ ...FREE, discountValue: null })?.discountType).toBe('free_shipping')
+    })
+
+    it('still refuses an amountless percentage or fixed code', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      expect(parsePromo({ ...PROMO, discountValue: null })).toBeNull()
+      expect(parsePromo({ ...PROMO, discountType: 'fixed', discountValue: undefined })).toBeNull()
+      warn.mockRestore()
+    })
+
+    it('carries its product scope, with draft ids folded onto the published ones', () => {
+      const promo = parsePromo({ ...FREE, applicableProductIds: ['drafts.tube-1', 'tube-1', 'tube-2'] })
+      expect(promo?.applicableProductIds).toEqual(['tube-1', 'tube-2'])
+      expect(parsePromo(FREE)?.applicableProductIds).toEqual([])
+    })
   })
 })
 
@@ -463,5 +501,53 @@ describe('field shapes taken from the live dataset', () => {
     // "h-0" to a customer whose locale is missing.
     expect(translate({ _key: 'h-0' } as never, 'fr')).toBeNull()
     expect(translate({ _key: 'h-0', nl: 'Sterke motor' } as never, 'fr')).toBe('Sterke motor')
+  })
+})
+
+describe('shipping class', () => {
+  it('reads anything but an explicit parcel as bulky', () => {
+    expect(toShippingClass('parcel')).toBe('parcel')
+    expect(toShippingClass('bulky')).toBe('bulky')
+    expect(toShippingClass(undefined)).toBe('bulky')
+    expect(toShippingClass(null)).toBe('bulky')
+    expect(toShippingClass('PARCEL')).toBe('bulky')
+  })
+
+  it('makes a basket a parcel only when every line is one', () => {
+    expect(basketShippingClass(['parcel', 'parcel'])).toBe('parcel')
+    // One bike and the tube rides in the van: never postage quoted for a bike.
+    expect(basketShippingClass(['parcel', 'bulky'])).toBe('bulky')
+    expect(basketShippingClass([])).toBe('bulky')
+  })
+
+  it('treats a line the catalogue cannot sell as bulky', () => {
+    const products = new Map([
+      ['tube', { shippingClass: 'parcel' as const }],
+      ['magic', { shippingClass: 'parcel' as const }],
+      ['bike', { shippingClass: 'bulky' as const }],
+    ])
+    expect(basketClassFor(products, ['tube', 'magic'])).toBe('parcel')
+    expect(basketClassFor(products, ['tube', 'tube'])).toBe('parcel')
+    expect(basketClassFor(products, ['tube', 'bike'])).toBe('bulky')
+    // A deleted product cannot vouch for being small.
+    expect(basketClassFor(products, ['tube', 'gone'])).toBe('bulky')
+  })
+})
+
+describe('retired product pages', () => {
+  const rules = retiredProductRedirects(LOCALES.map((locale) => locale.prefix))
+
+  it('send every locale of a withdrawn product to its successor, permanently', () => {
+    const [from, to] = Object.entries(RETIRED_PRODUCT_SLUGS)[0]!
+    expect(rules[`/produits/${from}`]).toEqual({ redirect: { to: `/produits/${to}`, statusCode: 301 } })
+    expect(rules[`/nl/produits/${from}`]).toEqual({ redirect: { to: `/nl/produits/${to}`, statusCode: 301 } })
+    expect(Object.keys(rules)).toHaveLength(Object.keys(RETIRED_PRODUCT_SLUGS).length * LOCALES.length)
+  })
+
+  it('never redirects a slug to itself or to a retired page', () => {
+    for (const [from, to] of Object.entries(RETIRED_PRODUCT_SLUGS)) {
+      expect(to).not.toBe(from)
+      expect(RETIRED_PRODUCT_SLUGS[to]).toBeUndefined()
+    }
   })
 })

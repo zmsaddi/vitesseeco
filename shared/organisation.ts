@@ -42,5 +42,5 @@ export const RETURN_POLICY = {
   returnDays: 14,
   /** The customer bears the direct cost of returning the goods (art. L221-23). */
   returnFeesCustomerResponsibility: true,
-  applicableCountries: ['FR', 'BE', 'NL', 'LU', 'DE', 'ES'],
+  applicableCountries: ['FR', 'BE', 'NL', 'LU', 'DE', 'ES', 'AT'],
 } as const

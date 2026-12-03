@@ -8,8 +8,8 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../../security/handler'
-import { shippingMethodsFor } from '../../catalog'
-import { countrySchema, localeSchema, postalCodeSchema } from '../../../shared/schemas'
+import { basketClassFor, getProductsByIds, shippingMethodsFor } from '../../catalog'
+import { LIMITS, countrySchema, localeSchema, postalCodeSchema, productIdSchema } from '../../../shared/schemas'
 import { toDecimalString } from '../../../shared/money'
 import type { LocaleCode } from '../../../shared/locales'
 
@@ -21,12 +21,30 @@ export default defineRoute({
       country: countrySchema,
       postalCode: postalCodeSchema.optional(),
       locale: localeSchema.default('fr'),
+      /**
+       * The ids of the basket being quoted, comma-separated. Only ids: whether
+       * each is a parcel is read from the catalogue, and pricing re-checks the
+       * method against the same basket before anything is charged. Absent, the
+       * basket is treated as bulky — the methods every earlier client was shown.
+       */
+      products: z
+        .string()
+        .max(2_000)
+        .transform((value) => [...new Set(value.split(',').map((id) => id.trim()).filter(Boolean))])
+        .pipe(z.array(productIdSchema).max(LIMITS.MAX_CART_LINES))
+        .optional(),
     })
     .strict(),
-  handler: async ({ query }) => {
+  handler: async ({ query, market }) => {
+    const ids = query.products ?? []
+    const basketClass =
+      ids.length > 0
+        ? basketClassFor(await getProductsByIds(ids, query.locale as LocaleCode, market), ids)
+        : undefined
     const methods = await shippingMethodsFor(
       { country: query.country, ...(query.postalCode ? { postalCode: query.postalCode } : {}) },
-      query.locale as LocaleCode
+      query.locale as LocaleCode,
+      basketClass
     )
 
     // Cents stay server-side; the wire carries a decimal string the client

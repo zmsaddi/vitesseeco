@@ -27,12 +27,13 @@ export default defineRoute({
     if (!parsed.success) {
       throw new AppError(ERROR_CODES.NOT_FOUND, { internal: 'malformed product slug' })
     }
-    // Fetched together so the page can state a delivery footprint that matches
-    // the feed exactly. Both reads are cached, so this costs no round trip.
-    const [product, coverage] = await Promise.all([
-      getProduct(parsed.data, query.locale as LocaleCode, market),
-      deliveryCoverage(),
-    ])
+    // The delivery footprint stated on the page must match the feed exactly —
+    // the same shipping documents, filtered by this product's class.
+    const product = await getProduct(parsed.data, query.locale as LocaleCode, market)
+    // The rates a basket of this one product would be quoted: postage for a
+    // parcel, the van for a bike. The shipping read is cached, so this second
+    // await costs no round trip.
+    const coverage = await deliveryCoverage(product.shippingClass)
     return { ...product, deliveryCoverage: coverage }
   },
 })

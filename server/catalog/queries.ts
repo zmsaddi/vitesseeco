@@ -38,6 +38,7 @@ export const PRODUCT_SUMMARY = `{
   compareAtPrice,
   "pricesByCountry": ${PRICES_BY_COUNTRY},
   productType,
+  "shippingClass": coalesce(shippingClass, "bulky"),
   color,
   colorHex,
   modelFamily,
@@ -56,6 +57,7 @@ export const PRODUCT_DETAIL = `{
   compareAtPrice,
   "pricesByCountry": ${PRICES_BY_COUNTRY},
   productType,
+  "shippingClass": coalesce(shippingClass, "bulky"),
   color,
   colorHex,
   modelFamily,
@@ -102,6 +104,7 @@ export const SHIPPING_METHOD = `{
   estimatedDays,
   zones,
   postalCodePrefixes,
+  "shippingClass": coalesce(shippingClass, "bulky"),
   sortOrder
 }`
 
@@ -121,6 +124,7 @@ export const FEED_PRODUCT = `{
   compareAtPrice,
   "pricesByCountry": pricesByCountry[]{ country, price, compareAtPrice },
   productType,
+  "shippingClass": coalesce(shippingClass, "bulky"),
   color,
   modelFamily,
   sku,
@@ -144,7 +148,8 @@ export const FEED_PRODUCTS_QUERY = `
 export const SELLING_TERMS_QUERY = `{
   "assembly": *[_type == "siteSettings"][0].assembly{ isOffered, feeEuros, label },
   "shipping": *[_type == "shippingMethod" && isActive == true && code != "pickup"]{
-    code, zones, postalCodePrefixes, price, freeAbove
+    code, zones, postalCodePrefixes, price, freeAbove,
+    "shippingClass": coalesce(shippingClass, "bulky")
   }
 }`
 
@@ -208,7 +213,8 @@ export const PROMO = `{
   maxUses,
   validFrom,
   validUntil,
-  isActive
+  isActive,
+  "applicableProductIds": applicableProducts[]._ref
 }`
 
 /**

@@ -72,6 +72,9 @@ export const MARKETS: readonly MarketDefinition[] = [
   { country: 'NL', locale: 'nl', vatRateBp: 2100, primary: true, domain: 'vitesse-eco.nl' },
   { country: 'DE', locale: 'de', vatRateBp: 1900, primary: true, domain: 'vitesse-eco.de' },
   { country: 'ES', locale: 'es', vatRateBp: 2100, primary: true, domain: 'vitesse-eco.es' },
+  // Austria reads the German pages and is priced with Germany, as Belgium is
+  // with France: no URL of its own, so no price list of its own.
+  { country: 'AT', locale: 'de', vatRateBp: 2000, primary: false },
 ] as const
 
 /**

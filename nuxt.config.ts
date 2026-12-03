@@ -1,4 +1,5 @@
 import { DEFAULT_LOCALE, LOCALES, PRIMARY_DOMAIN } from './shared/locales'
+import { retiredProductRedirects } from './shared/retiredProducts'
 
 /**
  * The catalogue's Sanity coordinates, needed at BUILD time by the image
@@ -137,6 +138,13 @@ export default defineNuxtConfig({
     // Fail the build rather than ship a route that throws at request time.
     typescript: { strict: true },
   },
+
+  /**
+   * Withdrawn products answer 301 to their successor, in every locale — see
+   * shared/retiredProducts.ts. As route rules, Vercel serves them at the edge
+   * without waking a function.
+   */
+  routeRules: retiredProductRedirects(LOCALES.map((locale) => locale.prefix)),
 
   typescript: {
     strict: true,

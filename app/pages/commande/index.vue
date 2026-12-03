@@ -94,10 +94,20 @@ const shippingError = ref<{ message: string; retry: boolean } | null>(null)
 const shippingPending = ref(false)
 const shippingAttempt = ref(0)
 
-// Delivery options follow the address, and are re-asked whenever it changes —
-// a method that served the old postcode may not serve the new one.
+/**
+ * The ids of what is being bought, sorted so the same basket is the same key.
+ * The server reads from them whether the basket is a parcel — postage for a
+ * basket of tubes, the van as soon as a bike is in it.
+ */
+const basketProductIds = computed(() =>
+  [...new Set(cart.lines.value.map((line) => line.productId))].sort().join(',')
+)
+
+// Delivery options follow the address and the basket, and are re-asked
+// whenever either changes — a method that served the old postcode, or the old
+// basket, may not serve the new one.
 watch(
-  () => [destination.country, destination.postalCode, shippingAttempt.value] as const,
+  () => [destination.country, destination.postalCode, shippingAttempt.value, basketProductIds.value] as const,
   async (_current, _previous, onCleanup) => {
     // Typing a postcode asks once per keystroke past the third, and the
     // answers can come back in any order. Only the latest address may write:
@@ -113,7 +123,12 @@ watch(
     shippingPending.value = destinationReady.value
     if (!destinationReady.value) return
     const result = await $fetch<{ methods: ShippingOption[] }>('/api/catalog/shipping', {
-      query: { country: destination.country, postalCode: destination.postalCode, locale: locale.value },
+      query: {
+        country: destination.country,
+        postalCode: destination.postalCode,
+        locale: locale.value,
+        ...(basketProductIds.value ? { products: basketProductIds.value } : {}),
+      },
     }).catch((err: unknown) => {
       if (!superseded) {
         shippingError.value = {
@@ -680,6 +695,7 @@ useSeoMeta({ title: () => t('checkout.title'), robots: 'noindex' })
                   <option value="DE">Deutschland</option>
                   <option value="ES">España</option>
                   <option value="LU">Luxembourg</option>
+                  <option value="AT">Österreich</option>
                 </select>
               </label>
               <label>

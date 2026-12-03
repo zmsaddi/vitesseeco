@@ -15,6 +15,7 @@ import {
   type MarketDefinition,
   type MarketPriceRule,
 } from '../../shared/markets'
+import { DEFAULT_SHIPPING_CLASS, basketShippingClass, type ShippingClass } from '../../shared/shippingClass'
 import { cachedFetch } from './client'
 import {
   parseArticle,
@@ -243,6 +244,23 @@ export async function getProductsByIds(
 }
 
 /**
+ * The shipping class of a basket, from the catalogue's own record of each line.
+ *
+ * Only ids travel from the browser; whether something is a parcel is read
+ * here. A line the catalogue cannot sell — unpublished, deleted, unknown —
+ * makes the basket bulky: it cannot vouch for being small, and pricing refuses
+ * the line anyway before anything is charged.
+ */
+export function basketClassFor(
+  products: ReadonlyMap<string, Pick<ProductSummary, 'shippingClass'>>,
+  productIds: readonly string[]
+): ShippingClass {
+  const unique = [...new Set(productIds)]
+  if (unique.some((id) => !products.has(id))) return DEFAULT_SHIPPING_CLASS
+  return basketShippingClass(unique.map((id) => products.get(id)!.shippingClass))
+}
+
+/**
  * What products are called, for telling a customer which basket line can no
  * longer be bought. Answers for unpublished products too; a deleted one has no
  * name left to give and is simply absent.
@@ -419,15 +437,19 @@ export async function listBrands(): Promise<Brand[]> {
  * Collection is excluded: picking an order up in Poitiers is not delivery, and
  * listing it as a shipping rate advertises service the shop does not run.
  */
-export async function deliveryCoverage(): Promise<
-  Array<{ country: string; priceCents: number; postalPrefixes: string[] }>
-> {
+export async function deliveryCoverage(
+  shippingClass: ShippingClass = DEFAULT_SHIPPING_CLASS
+): Promise<Array<{ country: string; priceCents: number; postalPrefixes: string[] }>> {
   const documents = await cachedFetch<unknown[]>('shipping', SHIPPING_METHODS_QUERY, {}, 300_000)
   const cheapest = new Map<string, { priceCents: number; postalPrefixes: string[] }>()
 
   for (const document of documents) {
     const method = parseShippingMethod(document, DEFAULT_LOCALE)
     if (!method || method.code === 'pickup') continue
+    // A product bought on its own is a basket of its own class, so its page
+    // states the rates that basket would be quoted — a tube page must not
+    // promise the van, nor a bike page the postage.
+    if (method.shippingClass !== shippingClass) continue
     for (const country of method.countries) {
       const current = cheapest.get(country)
       // The cheapest option decides, and it brings its postal scoping with it.
@@ -446,7 +468,8 @@ export async function deliveryCoverage(): Promise<
 
 export async function shippingMethodsFor(
   destination: { country: string; postalCode?: string },
-  locale: LocaleCode
+  locale: LocaleCode,
+  basketClass: ShippingClass = DEFAULT_SHIPPING_CLASS
 ): Promise<ShippingMethod[]> {
   const country = destination.country.toUpperCase()
   const postal = (destination.postalCode ?? '').replace(/\s/g, '').toUpperCase()
@@ -463,8 +486,11 @@ export async function shippingMethodsFor(
     .map((document) => parseShippingMethod(document, locale))
     .filter((method): method is ShippingMethod => method !== null)
     .filter((method) => {
-      // Pickup has no destination — it happens at our own shop.
+      // Pickup has no destination — it happens at our own shop — and anything
+      // can be carried out of it, so it serves every class.
       if (method.code === 'pickup') return true
+      // Postage for a bike, or the van for a tube, is not on offer.
+      if (method.shippingClass !== basketClass) return false
       if (method.countries.length > 0 && !method.countries.includes(country)) return false
       if (method.postalPrefixes.length === 0) return true
       // With no postal code yet we cannot rule it out; the checkout re-quotes
