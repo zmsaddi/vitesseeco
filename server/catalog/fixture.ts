@@ -214,6 +214,10 @@ function resolve(query: string, params: Record<string, unknown>): unknown {
             postalCodePrefixes: m.postalCodePrefixes,
             price: m.price,
             freeAbove: m.freeAbove,
+            // Mirrors `coalesce(shippingClass, "bulky")` in SELLING_TERMS_QUERY. Left out,
+            // every method read as bulky here: the feed gave bikes the parcel rate
+            // and a parcel product no shipping at all, while production was right.
+            shippingClass: (m as { shippingClass?: string }).shippingClass ?? 'bulky',
           })),
       }
     case CATEGORIES_QUERY:
