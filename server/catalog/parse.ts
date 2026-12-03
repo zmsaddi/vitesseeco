@@ -95,6 +95,8 @@ const rawProductSchema = z.object({
 })
 
 const rawProductDetailSchema = rawProductSchema.extend({
+  // One picture per language; absent languages are simply missing keys.
+  campaignImage: z.record(z.string(), imageSchema.optional()).nullable().optional(),
   sku: z.string().nullable().optional(),
   gtin: z.string().nullable().optional(),
   gtinAssembled: z.string().nullable().optional(),
@@ -410,6 +412,9 @@ export function parseProductDetail(
       .map((image) => toImage(image, summary.name))
       .filter((image): image is ProductImage => image !== null),
     videoUrl: raw.videoUrl ?? null,
+    // This language's picture or none: a campaign image carries words, and
+    // falling back to French would put French text on the Dutch page.
+    campaignImage: toImage(raw.campaignImage?.[context.locale] ?? null, summary.name),
     seo: {
       title: translate(raw.seo?.title, context.locale),
       description: translate(raw.seo?.description, context.locale),

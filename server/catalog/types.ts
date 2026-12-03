@@ -96,6 +96,13 @@ export interface ProductDetail extends ProductSummary {
   highlights: string[]
   specifications: ProductSpecifications
   images: ProductImage[]
+  /**
+   * A campaign visual in the page's language, shown first in the gallery only.
+   * Kept out of `images` on purpose: the Merchant feed, the listing cards and
+   * the structured data keep the clean product photo, because Google treats
+   * text over a product image as a promotional overlay.
+   */
+  campaignImage: ProductImage | null
   videoUrl: string | null
   seo: { title: string | null; description: string | null }
   /** Other colours of the same model. Empty when the product has no family. */

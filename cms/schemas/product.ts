@@ -204,6 +204,11 @@ export default defineType({
 
     // ══════ TAB 2: الصور ══════
     {
+      name: 'campaignImage', title: '🎯 صورة الحملة — لكل لغة', type: 'localizedImage', group: 'media',
+      description:
+        'صورة فيها كتابة (شعار الحملة) بنسخة لكل لغة. تظهر أولاً في معرض صفحة المنتج بلغتها فقط. لا تُرسل إلى Google Merchant ولا تظهر في بطاقات القوائم، فتبقى الصورة الرئيسية نظيفة بلا نص.',
+    },
+    {
       name: 'images', title: 'صور المنتج', type: 'array', group: 'media',
       of: [{
         type: 'image',

@@ -229,6 +229,17 @@ describe('parseProductDetail', () => {
     expect(product?.images).toHaveLength(2)
   })
 
+  it('shows a campaign picture only in its own language, never another language as a fallback', () => {
+    const campaignImage = { fr: { url: 'https://cdn.sanity.io/fr.png' }, nl: null }
+    const french = parseProductDetail({ ...DETAIL, campaignImage }, context, [])
+    expect(french?.campaignImage?.url).toBe('https://cdn.sanity.io/fr.png')
+    // It stays out of the photos the feed and structured data are built from.
+    expect(french?.images.map((image) => image.url)).not.toContain('https://cdn.sanity.io/fr.png')
+    expect(parseProductDetail({ ...DETAIL, campaignImage }, { ...context, locale: 'nl' }, [])?.campaignImage).toBeNull()
+    expect(parseProductDetail({ ...DETAIL, campaignImage }, { ...context, locale: 'de' }, [])?.campaignImage).toBeNull()
+    expect(parseProductDetail(DETAIL, context, [])?.campaignImage).toBeNull()
+  })
+
   it('returns a complete specifications object even when none was written', () => {
     // Consumers read spec fields directly; they must never be undefined.
     const product = parseProductDetail({ ...DETAIL, specifications: null }, context, [])

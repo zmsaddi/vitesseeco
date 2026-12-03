@@ -77,7 +77,11 @@ export const PRODUCT_DETAIL = `{
   "brand": brand->{ "slug": slug.current, name },
   "category": category->{ "slug": slug.current, name },
   "image": images[0] ${IMAGE},
-  "images": images[] ${IMAGE}
+  "images": images[] ${IMAGE},
+  "campaignImage": campaignImage{
+    "fr": fr ${IMAGE}, "en": en ${IMAGE}, "nl": nl ${IMAGE},
+    "de": de ${IMAGE}, "es": es ${IMAGE}, "ar": ar ${IMAGE}
+  }
 }`
 
 export const CATEGORY = `{

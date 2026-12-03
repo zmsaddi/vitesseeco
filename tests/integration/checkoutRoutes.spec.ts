@@ -46,6 +46,7 @@ vi.mock('../../server/catalog', () => ({
       ],
     ]),
   getPromo: async () => null,
+  basketClassFor: () => 'bulky',
   shippingMethodsFor: async () => [{ code: 'pickup', name: 'Retrait', price: 0, freeAbove: null, estimatedDays: null }],
 }))
 
