@@ -6,7 +6,8 @@
  *   stripe    every online method, chosen by Stripe from the amount and the
  *             customer's country — cards, iDEAL, Bancontact, Klarna, PayPal,
  *             SEPA, Apple Pay, Google Pay. Enabling one is a Dashboard switch.
- *   cod       cash to our own driver, in Belgium and the Netherlands
+ *   cod       cash to our own driver, in Belgium and the Netherlands — and only
+ *             for what our own driver carries, never a parcel sent by post
  *   in_store  cash or card at the counter in Poitiers
  *
  *   paypal    TEMPORARY. Stripe's own PayPal support is pending activation
@@ -22,6 +23,7 @@
  */
 import { AppError, ERROR_CODES } from '../../shared/errors'
 import type { Cents } from '../../shared/money'
+import type { ShippingClass } from '../../shared/shippingClass'
 import { paypalConfigured } from './paypal'
 
 export type PaymentMethodCode = 'stripe' | 'paypal' | 'cod' | 'in_store'
@@ -34,6 +36,8 @@ export interface PaymentMethodDescriptor {
   countries: string[]
   /** Shipping codes it is compatible with. Empty means all of them. */
   shippingCodes: string[]
+  /** Classes of the chosen shipping method it is compatible with. Empty means all of them. */
+  shippingClasses: ShippingClass[]
   /** A ceiling for cash, because a driver should not carry unlimited notes. */
   maxAmount: Cents | null
 }
@@ -46,6 +50,7 @@ export const PAYMENT_METHODS: Record<PaymentMethodCode, PaymentMethodDescriptor>
     online: true,
     countries: [],
     shippingCodes: [],
+    shippingClasses: [],
     maxAmount: null,
   },
   paypal: {
@@ -53,6 +58,7 @@ export const PAYMENT_METHODS: Record<PaymentMethodCode, PaymentMethodDescriptor>
     online: true,
     countries: [],
     shippingCodes: [],
+    shippingClasses: [],
     maxAmount: null,
   },
   cod: {
@@ -62,6 +68,10 @@ export const PAYMENT_METHODS: Record<PaymentMethodCode, PaymentMethodDescriptor>
     // different business with different risk.
     countries: ['BE', 'NL'],
     shippingCodes: [],
+    // A parcel goes by post, and the postman collects no notes for us: an
+    // order paid "on delivery" by post would be goods handed over for nothing.
+    // Only a method of the bulky class — our own van, or the counter — takes cash.
+    shippingClasses: ['bulky'],
     maxAmount: CASH_ON_DELIVERY_CEILING,
   },
   in_store: {
@@ -70,6 +80,7 @@ export const PAYMENT_METHODS: Record<PaymentMethodCode, PaymentMethodDescriptor>
     countries: [],
     // Only meaningful when the customer is coming to the shop anyway.
     shippingCodes: ['pickup'],
+    shippingClasses: [],
     maxAmount: null,
   },
 }
@@ -77,6 +88,8 @@ export const PAYMENT_METHODS: Record<PaymentMethodCode, PaymentMethodDescriptor>
 export interface MethodContext {
   country: string
   shippingCode: string
+  /** The class of the chosen shipping method — read from the catalogue, never from the browser. */
+  shippingClass: ShippingClass
   total: Cents
 }
 
@@ -93,6 +106,7 @@ function eligible(method: PaymentMethodDescriptor, context: MethodContext): bool
   const country = context.country.toUpperCase()
   if (method.countries.length > 0 && !method.countries.includes(country)) return false
   if (method.shippingCodes.length > 0 && !method.shippingCodes.includes(context.shippingCode)) return false
+  if (method.shippingClasses.length > 0 && !method.shippingClasses.includes(context.shippingClass)) return false
   if (method.maxAmount !== null && context.total > method.maxAmount) return false
   // Nothing free to pay for; the order should not have reached a payment step.
   if (context.total <= 0) return false
@@ -110,7 +124,7 @@ export function assertMethodAllowed(code: PaymentMethodCode, context: MethodCont
   if (!method || !eligible(method, context)) {
     throw new AppError(ERROR_CODES.UNKNOWN_PAYMENT_METHOD, {
       internal:
-        `${code} is not available for ${context.country} / ${context.shippingCode} / ` +
+        `${code} is not available for ${context.country} / ${context.shippingCode} (${context.shippingClass}) / ` +
         `${context.total} cents`,
     })
   }

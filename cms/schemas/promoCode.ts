@@ -17,14 +17,25 @@ export default defineType({
       name: 'discountType',
       title: 'نوع الخصم',
       type: 'string',
-      options: { list: [{ title: 'نسبة مئوية (%)', value: 'percentage' }, { title: 'مبلغ ثابت (€)', value: 'fixed' }] },
+      options: {
+        list: [
+          { title: 'نسبة مئوية (%)', value: 'percentage' },
+          { title: 'مبلغ ثابت (€)', value: 'fixed' },
+          { title: '🚚 شحن مجاني', value: 'free_shipping' },
+        ],
+      },
+      description:
+        'شحن مجاني: يلغي سعر الشحن فقط، ولا يخصم من سعر المنتجات. مع "المنتجات المعنية" يعمل فقط حين تكون كل منتجات السلة من تلك القائمة.',
       validation: (Rule) => Rule.required().error('اختر نوع الخصم'),
     },
     {
       name: 'discountValue', title: 'قيمة الخصم', type: 'number',
-      description: 'مثال: 20 لـ 20% أو 50 لـ 50€',
-      validation: (Rule) => Rule.required().min(0).custom((value, context) => {
+      description: 'مثال: 20 لـ 20% أو 50 لـ 50€ — لا يُستعمل مع الشحن المجاني',
+      hidden: ({ document }) => document?.discountType === 'free_shipping',
+      validation: (Rule) => Rule.min(0).custom((value, context) => {
         const doc = context.document as any
+        if (doc?.discountType === 'free_shipping') return true
+        if (typeof value !== 'number') return 'قيمة الخصم مطلوبة'
         if (doc?.discountType === 'percentage' && typeof value === 'number' && value > 100) {
           return 'النسبة لا يمكن أن تتجاوز 100%'
         }
@@ -57,6 +68,7 @@ export default defineType({
     {
       name: 'applicableProducts',
       title: 'المنتجات المعنية (فارغ = الكل)',
+      description: 'تُطبَّق اليوم على الشحن المجاني فقط: الكود يُقبل حين تكون كل منتجات السلة من هذه القائمة. مع النسبة والمبلغ الثابت لا تُقرأ بعد.',
       type: 'array',
       of: [{ type: 'reference', to: [{ type: 'product' }] }],
     },
@@ -64,7 +76,7 @@ export default defineType({
   preview: {
     select: { title: 'code', type: 'discountType', value: 'discountValue', active: 'isActive' },
     prepare({ title, type, value, active }) {
-      const discount = type === 'percentage' ? `${value}%` : `${value}€`
+      const discount = type === 'free_shipping' ? '🚚 شحن مجاني' : type === 'percentage' ? `${value}%` : `${value}€`
       return { title: title || 'كود', subtitle: `${discount} ${active ? '✅ نشط' : '❌ غير نشط'}` }
     },
   },

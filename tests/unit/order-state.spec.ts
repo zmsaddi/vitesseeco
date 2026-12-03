@@ -122,59 +122,73 @@ describe('payment methods', () => {
 
   it('offers online payment everywhere we ship', () => {
     for (const country of ['FR', 'BE', 'NL', 'DE', 'ES']) {
-      const codes = availableMethods({ country, shippingCode: 'standard', total: BIKE_TOTAL }).map((m) => m.code)
+      const codes = availableMethods({ country, shippingCode: 'standard', shippingClass: 'bulky', total: BIKE_TOTAL }).map((m) => m.code)
       expect(codes).toContain('stripe')
     }
   })
 
   it('offers cash on delivery only where our own van goes', () => {
     for (const country of ['BE', 'NL']) {
-      const codes = availableMethods({ country, shippingCode: 'own-fleet', total: BIKE_TOTAL }).map((m) => m.code)
+      const codes = availableMethods({ country, shippingCode: 'own-fleet', shippingClass: 'bulky', total: BIKE_TOTAL }).map((m) => m.code)
       expect(codes).toContain('cod')
     }
     for (const country of ['FR', 'DE', 'ES']) {
-      const codes = availableMethods({ country, shippingCode: 'standard', total: BIKE_TOTAL }).map((m) => m.code)
+      const codes = availableMethods({ country, shippingCode: 'standard', shippingClass: 'bulky', total: BIKE_TOTAL }).map((m) => m.code)
       expect(codes).not.toContain('cod')
     }
   })
 
+  it('never takes cash on delivery for a parcel sent by post', () => {
+    // The postman collects no notes for the shop: cash "on delivery" by post
+    // would be goods handed over for nothing. Same country, same total — only
+    // the class of the chosen method differs.
+    for (const country of ['BE', 'NL']) {
+      const codes = availableMethods({ country, shippingCode: 'parcel-nl', shippingClass: 'parcel', total: cents(4199) }).map((m) => m.code)
+      expect(codes).not.toContain('cod')
+      expect(codes).toContain('stripe')
+      expect(() =>
+        assertMethodAllowed('cod', { country, shippingCode: 'parcel-nl', shippingClass: 'parcel', total: cents(4199) })
+      ).toThrow(AppError)
+    }
+  })
+
   it('caps cash on delivery, because a driver should not carry unlimited notes', () => {
-    const codes = availableMethods({ country: 'BE', shippingCode: 'own-fleet', total: cents(400000) }).map((m) => m.code)
+    const codes = availableMethods({ country: 'BE', shippingCode: 'own-fleet', shippingClass: 'bulky', total: cents(400000) }).map((m) => m.code)
     expect(codes).not.toContain('cod')
   })
 
   it('offers paying at the counter only when the customer is collecting', () => {
     expect(
-      availableMethods({ country: 'FR', shippingCode: 'pickup', total: BIKE_TOTAL }).map((m) => m.code)
+      availableMethods({ country: 'FR', shippingCode: 'pickup', shippingClass: 'bulky', total: BIKE_TOTAL }).map((m) => m.code)
     ).toContain('in_store')
     expect(
-      availableMethods({ country: 'FR', shippingCode: 'standard', total: BIKE_TOTAL }).map((m) => m.code)
+      availableMethods({ country: 'FR', shippingCode: 'standard', shippingClass: 'bulky', total: BIKE_TOTAL }).map((m) => m.code)
     ).not.toContain('in_store')
   })
 
   it('offers nothing for a zero total', () => {
-    expect(availableMethods({ country: 'FR', shippingCode: 'pickup', total: cents(0) })).toEqual([])
+    expect(availableMethods({ country: 'FR', shippingCode: 'pickup', shippingClass: 'bulky', total: cents(0) })).toEqual([])
   })
 
   it('re-checks on the server, so a client cannot name a method it was not offered', () => {
     // The browser chooses from a list; the list is not the authority.
     expect(() =>
-      assertMethodAllowed('cod', { country: 'ES', shippingCode: 'standard', total: BIKE_TOTAL })
+      assertMethodAllowed('cod', { country: 'ES', shippingCode: 'standard', shippingClass: 'bulky', total: BIKE_TOTAL })
     ).toThrow(AppError)
     expect(() =>
-      assertMethodAllowed('cod', { country: 'BE', shippingCode: 'own-fleet', total: cents(500000) })
+      assertMethodAllowed('cod', { country: 'BE', shippingCode: 'own-fleet', shippingClass: 'bulky', total: cents(500000) })
     ).toThrow(AppError)
     expect(() =>
-      assertMethodAllowed('in_store', { country: 'FR', shippingCode: 'standard', total: BIKE_TOTAL })
+      assertMethodAllowed('in_store', { country: 'FR', shippingCode: 'standard', shippingClass: 'bulky', total: BIKE_TOTAL })
     ).toThrow(AppError)
   })
 
   it('accepts a legitimate choice', () => {
     expect(() =>
-      assertMethodAllowed('stripe', { country: 'NL', shippingCode: 'standard', total: BIKE_TOTAL })
+      assertMethodAllowed('stripe', { country: 'NL', shippingCode: 'standard', shippingClass: 'bulky', total: BIKE_TOTAL })
     ).not.toThrow()
     expect(() =>
-      assertMethodAllowed('cod', { country: 'NL', shippingCode: 'own-fleet', total: BIKE_TOTAL })
+      assertMethodAllowed('cod', { country: 'NL', shippingCode: 'own-fleet', shippingClass: 'bulky', total: BIKE_TOTAL })
     ).not.toThrow()
   })
 
@@ -207,10 +221,10 @@ describe('payment methods', () => {
     it('does not exist while its credentials are absent', () => {
       // The suite runs with no PAYPAL_* environment, so this asserts the
       // default: no keys, no method — anywhere, for any basket.
-      const codes = availableMethods({ country: 'FR', shippingCode: 'standard', total: BIKE_TOTAL }).map((m) => m.code)
+      const codes = availableMethods({ country: 'FR', shippingCode: 'standard', shippingClass: 'bulky', total: BIKE_TOTAL }).map((m) => m.code)
       expect(codes).not.toContain('paypal')
       expect(() =>
-        assertMethodAllowed('paypal', { country: 'FR', shippingCode: 'standard', total: BIKE_TOTAL })
+        assertMethodAllowed('paypal', { country: 'FR', shippingCode: 'standard', shippingClass: 'bulky', total: BIKE_TOTAL })
       ).toThrow(AppError)
     })
 
@@ -218,11 +232,11 @@ describe('payment methods', () => {
       vi.stubEnv('PAYPAL_CLIENT_ID', 'test-client-id')
       vi.stubEnv('PAYPAL_CLIENT_SECRET', 'test-client-secret')
       for (const country of ['FR', 'BE', 'NL', 'DE', 'ES']) {
-        const codes = availableMethods({ country, shippingCode: 'standard', total: BIKE_TOTAL }).map((m) => m.code)
+        const codes = availableMethods({ country, shippingCode: 'standard', shippingClass: 'bulky', total: BIKE_TOTAL }).map((m) => m.code)
         expect(codes).toContain('paypal')
       }
       // Still nothing to pay for on a zero total, keys or no keys.
-      expect(availableMethods({ country: 'FR', shippingCode: 'pickup', total: cents(0) })).toEqual([])
+      expect(availableMethods({ country: 'FR', shippingCode: 'pickup', shippingClass: 'bulky', total: cents(0) })).toEqual([])
     })
   })
 })

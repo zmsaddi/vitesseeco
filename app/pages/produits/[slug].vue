@@ -119,7 +119,18 @@ const colourways = computed(() => {
   return entries.sort((a, b) => (a.color ?? a.name).localeCompare(b.color ?? b.name, 'fr'))
 })
 
-const activeImage = computed(() => product.value?.images[selectedImage.value] ?? product.value?.image ?? null)
+/**
+ * What the gallery shows: this language's campaign picture first, when there is
+ * one, then the product photos. Display only — the structured data, the share
+ * image and the feed keep the clean photos (see ProductDetail.campaignImage).
+ */
+const gallery = computed(() => {
+  const item = product.value
+  if (!item) return []
+  return item.campaignImage ? [item.campaignImage, ...item.images] : item.images
+})
+
+const activeImage = computed(() => gallery.value[selectedImage.value] ?? product.value?.image ?? null)
 
 watch(product, () => {
   selectedImage.value = 0
@@ -347,9 +358,9 @@ useHead(() => {
             class="h-full w-full object-cover"
           />
         </div>
-        <div v-if="product.images.length > 1" class="mt-3 flex gap-2 overflow-x-auto">
+        <div v-if="gallery.length > 1" class="mt-3 flex gap-2 overflow-x-auto">
           <button
-            v-for="(image, index) in product.images"
+            v-for="(image, index) in gallery"
             :key="image.url"
             type="button"
             class="h-20 w-20 shrink-0 overflow-hidden rounded-lg border-2"

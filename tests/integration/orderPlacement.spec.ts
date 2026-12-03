@@ -25,28 +25,44 @@ const BIKE = 'product-v20-noir'
 const HIDDEN = 'product-cargo-vert'
 /** Deleted from the Studio: nothing is left to name it with. */
 const DELETED = 'product-retired-2025'
+/** A parcel: postage instead of the van, and the only thing MAGICFREE covers. */
+const TUBE = 'product-magic-inner-tube-20x4-0'
 
-vi.mock('../../server/catalog', () => ({
+vi.mock('../../server/catalog', async () => {
+  const { basketShippingClass } = await import('../../shared/shippingClass')
+  const catalogue = {
+    [BIKE]: {
+      id: BIKE,
+      slug: 'v20-pro-noir',
+      name: 'V20 Pro — Noir',
+      color: 'Noir',
+      image: null,
+      price: 95000,
+      compareAtPrice: null,
+      sku: BIKE,
+      shippingClass: 'bulky' as const,
+    },
+    [TUBE]: {
+      id: TUBE,
+      slug: 'magic-inner-tube-20x4-0',
+      name: 'Magic Inner Tube 20x4.0',
+      color: 'Noir',
+      image: null,
+      price: 4199,
+      compareAtPrice: null,
+      sku: TUBE,
+      shippingClass: 'parcel' as const,
+    },
+  }
+  return {
   getProductsByIds: async (ids: string[]) =>
-    new Map(
-      ids.includes(BIKE)
-        ? [
-            [
-              BIKE,
-              {
-                id: BIKE,
-                slug: 'v20-pro-noir',
-                name: 'V20 Pro — Noir',
-                color: 'Noir',
-                image: null,
-                price: 95000,
-                compareAtPrice: null,
-                sku: BIKE,
-              },
-            ],
-          ]
-        : []
-    ),
+    new Map(ids.filter((id) => id in catalogue).map((id) => [id, catalogue[id as keyof typeof catalogue]])),
+  // The real rule, over the stubbed catalogue: a line the catalogue does not
+  // know is bulky.
+  basketClassFor: (products: Map<string, { shippingClass: 'bulky' | 'parcel' }>, ids: string[]) =>
+    ids.some((id) => !products.has(id))
+      ? 'bulky'
+      : basketShippingClass(ids.map((id) => products.get(id)!.shippingClass)),
   getProductNames: async (ids: string[]) =>
     new Map(
       [
@@ -54,18 +70,35 @@ vi.mock('../../server/catalog', () => ({
         [HIDDEN, 'Cargo — Vert'],
       ].filter(([id]) => ids.includes(id as string)) as Array<[string, string]>
     ),
-  getPromo: async () => null,
-  shippingMethodsFor: async () => [
-    { code: 'own-fleet-fr', name: 'Livraison', price: 0, freeAbove: null, estimatedDays: null },
-  ],
-}))
+  getPromo: async (code: string) =>
+    code === 'MAGICFREE'
+      ? {
+          code: 'MAGICFREE',
+          discountType: 'free_shipping',
+          value: 0,
+          minOrderValue: null,
+          maxUses: 100,
+          validFrom: null,
+          validUntil: null,
+          isActive: true,
+          applicableProductIds: [TUBE],
+        }
+      : null,
+  // Stands in for the class filter in server/catalog/index.ts, which is unit
+  // tested there: postage for a parcel basket, the van for anything else.
+  shippingMethodsFor: async (_destination: unknown, _locale: unknown, basketClass = 'bulky') =>
+    basketClass === 'parcel'
+      ? [{ code: 'parcel-fr', name: 'Colis suivi', price: 499, freeAbove: null, estimatedDays: '2-4' }]
+      : [{ code: 'own-fleet-fr', name: 'Livraison', price: 0, freeAbove: null, estimatedDays: null }],
+  }
+})
 
 // Imported after the stub above is registered by vitest's hoisting, and after
 // ./setup has pointed the production accessor at the scratch database.
 const { placeOrder } = await import('../../server/services/orders')
 
 
-async function countOf(table: 'orders' | 'order_items' | 'stock_reservations'): Promise<number> {
+async function countOf(table: 'orders' | 'order_items' | 'stock_reservations' | 'promo_redemptions'): Promise<number> {
   const rows = await testDb().execute<{ count: string }>(
     sql`SELECT COUNT(*)::text AS count FROM ${sql.raw(table)}`
   )
@@ -98,6 +131,7 @@ describe.skipIf(!hasDatabase)('placing an order', () => {
   beforeEach(async () => {
     await resetDatabase()
     await seedProduct(BIKE, 5)
+    await seedProduct(TUBE, 1000)
   })
 
   it('writes the order, its line and its hold when the method is allowed', async () => {
@@ -169,5 +203,66 @@ describe.skipIf(!hasDatabase)('placing an order', () => {
     expect(second.orderNumber).toBe(first.orderNumber)
     expect(await countOf('orders')).toBe(1)
     expect(await countOf('stock_reservations')).toBe(1)
+  })
+
+  describe('parcels and free shipping', () => {
+    const parcel = (overrides: Record<string, unknown> = {}) =>
+      order({
+        lines: [{ productId: TUBE, quantity: 2 }],
+        shipping: { methodCode: 'parcel-fr', country: 'FR', postalCode: '75011' },
+        ...overrides,
+      })
+
+    async function storedOrder(): Promise<{ shipping: number; total: number; promo: string | null }> {
+      const rows = await testDb().execute<{ shipping_cents: number; total_cents: number; promo_code: string | null }>(
+        sql`SELECT shipping_cents, total_cents, promo_code FROM orders`
+      )
+      const row = rows.rows[0]!
+      return { shipping: Number(row.shipping_cents), total: Number(row.total_cents), promo: row.promo_code }
+    }
+
+    it('charges a basket of tubes the parcel rate, written on the order', async () => {
+      await placeOrder(parcel() as never)
+      expect(await storedOrder()).toEqual({ shipping: 499, total: 2 * 4199 + 499, promo: null })
+    })
+
+    it('refuses the parcel rate for a basket with a bike in it, and writes nothing', async () => {
+      const mixed = parcel({ lines: [{ productId: TUBE, quantity: 1 }, { productId: BIKE, quantity: 1 }] })
+      await expect(placeOrder(mixed as never)).rejects.toThrow()
+      expect(await countOf('orders')).toBe(0)
+      expect(await countOf('stock_reservations')).toBe(0)
+    })
+
+    it('waives the postage with MAGICFREE and records what the use was worth', async () => {
+      await placeOrder(parcel({ promoCode: 'magicfree' }) as never)
+      expect(await storedOrder()).toEqual({ shipping: 0, total: 2 * 4199, promo: 'MAGICFREE' })
+      const redemptions = await testDb().execute<{ code: string; discount_cents: number }>(
+        sql`SELECT code, discount_cents FROM promo_redemptions`
+      )
+      expect(redemptions.rows.map((row) => ({ code: row.code, cents: Number(row.discount_cents) }))).toEqual([
+        { code: 'MAGICFREE', cents: 499 },
+      ])
+    })
+
+    it('refuses cash on delivery for a parcel, even where the van takes cash, and writes nothing', async () => {
+      // NL takes cash on delivery for the van; a parcel goes by post.
+      const byPost = parcel({
+        shipping: { methodCode: 'parcel-fr', country: 'NL', postalCode: '1011' },
+        paymentMethod: 'cod',
+      })
+      await expect(placeOrder(byPost as never)).rejects.toThrow(AppError)
+      expect(await countOf('orders')).toBe(0)
+      expect(await countOf('stock_reservations')).toBe(0)
+    })
+
+    it('refuses MAGICFREE when anything but the tube is in the basket — the van is not free', async () => {
+      const mixed = order({
+        lines: [{ productId: TUBE, quantity: 1 }, { productId: BIKE, quantity: 1 }],
+        promoCode: 'MAGICFREE',
+      })
+      await expect(placeOrder(mixed as never)).rejects.toThrow()
+      expect(await countOf('orders')).toBe(0)
+      expect(await countOf('promo_redemptions')).toBe(0)
+    })
   })
 })
