@@ -270,7 +270,9 @@ function onPanelKeydown(event: KeyboardEvent): void {
                  whole on a wide screen, over a blurred copy of itself so the
                  column has no bars whatever its height, with the clean photo
                  on its empty corner; on a phone, its tube and halo cropped to
-                 a thumbnail. Otherwise the clean photo, on white in both
+                 a thumbnail — centred on the tube, which the picture sets a
+                 little toward the start in both languages' versions, and
+                 below the top slogan, which no 64 px could make legible. Otherwise the clean photo, on white in both
                  themes so its own white ground disappears. -->
             <div
               v-if="product.designed"
@@ -293,7 +295,7 @@ function onPanelKeydown(event: KeyboardEvent): void {
                 width="480"
                 height="480"
                 sizes="64px sm:360px"
-                class="h-full w-full scale-[1.55] object-cover sm:absolute sm:inset-0 sm:scale-100 sm:object-contain"
+                class="h-full w-full origin-[44%_58%] scale-[1.6] object-cover rtl:origin-[56%_58%] sm:absolute sm:inset-0 sm:origin-center sm:scale-100 sm:object-contain"
               />
               <div
                 v-if="product.photo"
