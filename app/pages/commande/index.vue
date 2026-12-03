@@ -36,6 +36,7 @@ interface ShippingOption {
   price: string
   freeAbove: string | null
   estimatedDays: string | null
+  shippingClass?: 'bulky' | 'parcel'
 }
 
 const destination = reactive({ country: 'FR', postalCode: '' })
@@ -172,7 +173,9 @@ const paymentOptions = computed(() => {
   if (config.public.paypalClientId) {
     options.push({ code: 'paypal', label: 'PayPal', desc: t('checkout.pay_paypal_desc') })
   }
-  if (['BE', 'NL'].includes(destination.country) && selectedShipping.value !== 'pickup') {
+  // A parcel goes by post, and the postman collects no cash for the shop.
+  const chosen = shippingOptions.value.find((option) => option.code === selectedShipping.value)
+  if (['BE', 'NL'].includes(destination.country) && selectedShipping.value !== 'pickup' && chosen?.shippingClass !== 'parcel') {
     options.push({ code: 'cod', label: t('checkout.pay_cash'), desc: t('checkout.pay_cash_desc') })
   }
   if (selectedShipping.value === 'pickup') {

@@ -58,6 +58,9 @@ export default defineRoute({
         priceCents: method.price,
         freeAbove: method.freeAbove === null ? null : toDecimalString(method.freeAbove),
         estimatedDays: method.estimatedDays,
+        // Lets checkout withhold cash on delivery from a parcel sent by post;
+        // the server refuses it again whatever the browser shows.
+        shippingClass: method.shippingClass,
       })),
     }
   },

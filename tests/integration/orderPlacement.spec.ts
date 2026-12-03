@@ -244,6 +244,17 @@ describe.skipIf(!hasDatabase)('placing an order', () => {
       ])
     })
 
+    it('refuses cash on delivery for a parcel, even where the van takes cash, and writes nothing', async () => {
+      // NL takes cash on delivery for the van; a parcel goes by post.
+      const byPost = parcel({
+        shipping: { methodCode: 'parcel-fr', country: 'NL', postalCode: '1011' },
+        paymentMethod: 'cod',
+      })
+      await expect(placeOrder(byPost as never)).rejects.toThrow(AppError)
+      expect(await countOf('orders')).toBe(0)
+      expect(await countOf('stock_reservations')).toBe(0)
+    })
+
     it('refuses MAGICFREE when anything but the tube is in the basket — the van is not free', async () => {
       const mixed = order({
         lines: [{ productId: TUBE, quantity: 1 }, { productId: BIKE, quantity: 1 }],

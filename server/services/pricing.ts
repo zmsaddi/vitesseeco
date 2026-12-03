@@ -65,7 +65,7 @@ export interface PriceBreakdown {
   shippingWaived: Cents
   total: Cents
   promo: { code: string; applied: boolean; reason?: string } | null
-  shippingMethod: { code: string; name: string } | null
+  shippingMethod: { code: string; name: string; shippingClass: ShippingClass } | null
   /**
    * Which price list was used, and the VAT already inside the total.
    *
@@ -201,7 +201,9 @@ export async function priceBasket(request: PriceRequest): Promise<PriceBreakdown
     shippingWaived,
     total,
     promo: promo.summary,
-    shippingMethod: shipping.method ? { code: shipping.method.code, name: shipping.method.name } : null,
+    shippingMethod: shipping.method
+      ? { code: shipping.method.code, name: shipping.method.name, shippingClass: shipping.method.shippingClass }
+      : null,
     market: {
       country: market.country,
       vatRateBp: market.vatRateBp,
