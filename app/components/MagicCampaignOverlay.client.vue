@@ -131,17 +131,31 @@ async function show(): Promise<void> {
   frame = requestAnimationFrame(tick)
 }
 
-/** Inert app, no page scroll, no layout jump where the scrollbar was. */
+/**
+ * Inert app, no page scroll, no layout jump where the scrollbar was.
+ *
+ * The gutter the scrollbar leaves is painted with the root's background, which
+ * a fixed backdrop cannot reach — so the root is tinted like the backdrop for as
+ * long as the dialog is open, and that strip dims with the rest of the page
+ * instead of staying bright at the window's edge. The body keeps its own
+ * background, so nothing else changes colour.
+ */
 function holdPage(): () => void {
   const html = document.documentElement
   const app = document.getElementById('__nuxt')
-  const before = { overflow: html.style.overflow, gutter: html.style.scrollbarGutter }
+  const before = {
+    overflow: html.style.overflow,
+    gutter: html.style.scrollbarGutter,
+    background: html.style.backgroundColor,
+  }
   html.style.scrollbarGutter = 'stable'
   html.style.overflow = 'hidden'
+  html.style.backgroundColor = 'rgb(var(--forest-black) / 0.55)'
   app?.setAttribute('inert', '')
   return () => {
     html.style.overflow = before.overflow
     html.style.scrollbarGutter = before.gutter
+    html.style.backgroundColor = before.background
     app?.removeAttribute('inert')
   }
 }
@@ -231,7 +245,7 @@ function onPanelKeydown(event: KeyboardEvent): void {
       <div v-if="open" class="fixed inset-0 z-[70] flex items-end justify-center sm:items-center sm:p-6">
         <div
           aria-hidden="true"
-          class="absolute inset-0 bg-forest-black/30 backdrop-blur-[2px] sm:bg-forest-black/55"
+          class="absolute inset-0 bg-forest-black/30 sm:bg-forest-black/55 sm:backdrop-blur-[2px]"
           @click="close"
         />
 
@@ -243,19 +257,19 @@ function onPanelKeydown(event: KeyboardEvent): void {
           :aria-labelledby="titleId"
           :aria-describedby="noteId"
           tabindex="-1"
-          class="relative max-h-[40dvh] w-full overflow-y-auto overscroll-contain rounded-t-[1.75rem] bg-forest-black text-accent-contrast ring-1 ring-gold/35 transition-transform duration-300 ease-out focus:outline-none focus-visible:ring-1 focus-visible:ring-gold/35 focus-visible:ring-offset-0 sm:max-h-[min(38rem,calc(100dvh-3rem))] sm:max-w-4xl sm:overflow-hidden sm:rounded-[1.75rem] sm:shadow-[0_50px_120px_-30px_rgb(var(--forest-black)/0.9)]"
+          class="relative flex max-h-[40dvh] w-full flex-col overflow-hidden rounded-t-[1.75rem] bg-forest-black text-accent-contrast ring-1 ring-gold/35 transition-transform duration-300 ease-out focus:outline-none focus-visible:ring-1 focus-visible:ring-gold/35 focus-visible:ring-offset-0 sm:max-h-[min(38rem,calc(100dvh-3rem))] sm:max-w-4xl sm:overflow-hidden sm:rounded-[1.75rem] sm:shadow-[0_50px_120px_-30px_rgb(var(--forest-black)/0.9)]"
           @focusin="onPanelFocusIn"
           @keydown="onPanelKeydown"
           @pointerenter="pointerInside = true"
           @pointerleave="pointerInside = false"
         >
           <div
-            class="grid grid-cols-[4.75rem_minmax(0,1fr)] items-center gap-x-4 gap-y-3.5 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] sm:items-stretch sm:gap-0 sm:p-0"
+            class="grid min-h-0 grid-cols-[4rem_minmax(0,1fr)] items-center gap-x-3.5 gap-y-3 overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] sm:items-stretch sm:gap-0 sm:overflow-visible sm:p-0"
           >
             <!-- The product. White in both themes, so the photograph's own
                  white ground disappears into it. -->
             <div
-              class="relative h-[4.75rem] w-[4.75rem] overflow-hidden rounded-2xl bg-accent-contrast ring-1 ring-gold/40 sm:row-span-3 sm:h-auto sm:w-auto sm:rounded-none sm:ring-0"
+              class="relative h-16 w-16 self-start overflow-hidden rounded-2xl bg-accent-contrast ring-1 ring-gold/40 sm:row-span-3 sm:h-auto sm:w-auto sm:self-stretch sm:rounded-none sm:ring-0"
             >
               <NuxtImg
                 v-if="product.image"
@@ -263,8 +277,8 @@ function onPanelKeydown(event: KeyboardEvent): void {
                 :alt="product.image.alt"
                 width="480"
                 height="480"
-                sizes="76px sm:360px"
-                class="h-full w-full object-contain p-1 sm:absolute sm:inset-0 sm:p-[9%]"
+                sizes="64px sm:360px"
+                class="h-full w-full object-contain sm:absolute sm:inset-0 sm:p-[6%]"
               />
               <div class="absolute bottom-5 start-5 hidden rounded-xl bg-forest-black px-3.5 py-2 ring-1 ring-gold/60 sm:block">
                 <p class="text-[0.65rem] font-bold uppercase tracking-[0.2em] text-gold rtl:tracking-normal">{{ t('campaign.fits') }}</p>
@@ -282,11 +296,11 @@ function onPanelKeydown(event: KeyboardEvent): void {
               </p>
               <h2
                 :id="titleId"
-                class="font-display text-lg font-extrabold leading-tight sm:mt-4 sm:text-4xl sm:leading-[1.05] sm:tracking-tight rtl:sm:leading-tight rtl:sm:tracking-normal"
+                class="font-display text-[1.0625rem] font-extrabold leading-tight sm:mt-4 sm:text-4xl sm:leading-[1.05] sm:tracking-tight rtl:sm:leading-tight rtl:sm:tracking-normal"
               >
                 {{ t('campaign.headline') }}
               </h2>
-              <ul class="mt-1 space-y-0.5 text-sm text-accent-contrast/85 sm:mt-5 sm:space-y-2.5 sm:text-base">
+              <ul class="mt-1 space-y-0.5 text-[0.8125rem] leading-snug text-accent-contrast/85 sm:mt-5 sm:space-y-2.5 sm:text-base">
                 <li class="flex items-center gap-2.5">
                   <svg viewBox="0 0 24 24" class="hidden h-5 w-5 shrink-0 text-gold sm:block" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M12 3 19.5 6v5.5c0 4.4-3.1 8.2-7.5 9.5-4.4-1.3-7.5-5.1-7.5-9.5V6L12 3Z" />
@@ -304,37 +318,50 @@ function onPanelKeydown(event: KeyboardEvent): void {
               </ul>
             </div>
 
-            <!-- Price and, only while it is live, the free-shipping code -->
-            <div class="col-span-2 flex flex-wrap items-center gap-x-4 gap-y-2.5 sm:col-span-1 sm:col-start-2 sm:mt-6 sm:block sm:px-9">
-              <p class="font-display text-2xl font-extrabold tabular-nums sm:text-4xl">
-                <span class="sr-only">{{ t('campaign.price') }}</span>
-                {{ formatCents(product.price) }}
-                <s v-if="product.compareAtPrice" class="ms-2 text-base font-semibold text-accent-contrast/60">{{ formatCents(product.compareAtPrice) }}</s>
+            <!-- Price and, only while it is live, the free-shipping code.
+                 A phone gets one row (price, code) under a one-line label; a
+                 wider screen gets the ticket with its end date. -->
+            <div class="col-span-2 sm:col-span-1 sm:col-start-2 sm:mt-6 sm:px-9">
+              <p v-if="offer" class="text-xs font-bold sm:hidden">
+                <span class="text-gold">{{ t('campaign.free_shipping') }}</span>
+                <span class="text-accent-contrast/75"> · {{ t('campaign.limited_time') }}</span>
               </p>
+              <div class="flex items-center justify-between gap-3 max-sm:mt-1.5">
+                <p class="font-display text-2xl font-extrabold tabular-nums sm:text-4xl">
+                  <span class="sr-only">{{ t('campaign.price') }}</span>
+                  {{ formatCents(product.price) }}
+                  <s v-if="product.compareAtPrice" class="ms-2 text-base font-semibold text-accent-contrast/60">{{ formatCents(product.compareAtPrice) }}</s>
+                </p>
+                <CampaignCode v-if="offer" :code="offer.code" compact class="sm:hidden" />
+              </div>
 
-              <div v-if="offer" class="flex flex-wrap items-center gap-x-3 gap-y-2 sm:mt-5 sm:rounded-2xl sm:border sm:border-gold/40 sm:bg-accent-contrast/[0.04] sm:p-4">
-                <p class="text-sm font-bold sm:w-full sm:text-base">
+              <div v-if="offer" class="mt-5 hidden rounded-2xl border border-gold/40 bg-accent-contrast/[0.04] p-4 sm:block">
+                <p class="flex flex-wrap items-center gap-2 text-base font-bold">
+                  <span class="rounded-full bg-gold px-2 py-0.5 text-[0.65rem] font-extrabold uppercase tracking-[0.14em] text-forest-black rtl:tracking-normal">
+                    {{ t('campaign.limited_time') }}
+                  </span>
                   <span class="text-gold">{{ t('campaign.free_shipping') }}</span>
-                  <span class="text-accent-contrast/75"> · {{ t('campaign.limited_time') }}</span>
                 </p>
-                <CampaignCode :code="offer.code" compact />
-                <p class="hidden text-sm text-accent-contrast/75 sm:block">
-                  {{ t('campaign.until', { date: formatLongDate(offer.until) }) }}
-                </p>
+                <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+                  <CampaignCode :code="offer.code" compact />
+                  <p class="text-sm text-accent-contrast/75">
+                    {{ t('campaign.until', { date: formatLongDate(offer.until) }) }}
+                  </p>
+                </div>
               </div>
             </div>
 
             <!-- Actions -->
-            <div class="col-span-2 grid grid-cols-2 gap-2.5 sm:col-span-1 sm:col-start-2 sm:mt-7 sm:flex sm:flex-wrap sm:px-9 sm:pb-9">
+            <div class="col-span-2 grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-2.5 bg-forest-black max-sm:sticky max-sm:bottom-0 max-sm:-mb-1 max-sm:pb-1 sm:col-span-1 sm:col-start-2 sm:mt-7 sm:flex sm:flex-wrap sm:px-9 sm:pb-9">
               <NuxtLink
                 :to="buyPath"
-                class="btn rounded-full bg-gold px-4 font-bold text-forest-black hover:bg-accent-contrast focus-visible:ring-gold focus-visible:ring-offset-forest-black sm:min-h-12 sm:px-6 sm:text-base"
+                class="btn rounded-full bg-gold px-3 font-bold leading-tight text-forest-black hover:bg-accent-contrast focus-visible:ring-gold focus-visible:ring-offset-forest-black sm:min-h-12 sm:px-6 sm:text-base"
               >
                 {{ t('campaign.buy_now') }}
               </NuxtLink>
               <NuxtLink
                 :to="productPath"
-                class="btn rounded-full border border-accent-contrast/35 px-4 font-semibold text-accent-contrast hover:bg-accent-contrast/10 focus-visible:ring-gold focus-visible:ring-offset-forest-black sm:min-h-12 sm:px-6 sm:text-base"
+                class="btn rounded-full border border-accent-contrast/35 px-3 font-semibold leading-tight text-accent-contrast hover:bg-accent-contrast/10 focus-visible:ring-gold focus-visible:ring-offset-forest-black sm:min-h-12 sm:px-6 sm:text-base"
               >
                 {{ t('campaign.see_product') }}
               </NuxtLink>

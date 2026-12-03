@@ -268,7 +268,7 @@
       "two": "Nog maar {count} gratis leveringen",
       "zero": "Nog maar {count} gratis leveringen"
     },
-    "see_product": "Bekijk het product",
+    "see_product": "Bekijk product",
     "timer_note": "Deze aanbieding sluit vanzelf na {seconds} seconden. Beweeg erover met de muis of navigeer erdoor met het toetsenbord om het aftellen te stoppen.",
     "until": "Tot {date}",
     "with_code": "met de code"

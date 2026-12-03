@@ -74,7 +74,8 @@ const meterStyle = computed(() => ({ width: String(remainingShare.value ?? 0) + 
         >
           {{ t('campaign.headline') }}
         </h2>
-        <p class="mt-4 text-sm font-semibold uppercase tracking-[0.16em] text-accent-contrast/70 rtl:tracking-normal">
+        <p class="mt-4 flex items-center gap-3 text-base font-semibold text-accent-contrast/75">
+          <span aria-hidden="true" class="h-px w-8 bg-gold/70" />
           {{ product.name }}
         </p>
 
@@ -167,7 +168,7 @@ const meterStyle = computed(() => ({ width: String(remainingShare.value ?? 0) + 
 
           <NuxtLink
             :to="productPath"
-            class="btn group min-h-12 rounded-full bg-gold px-6 text-base font-bold text-forest-black hover:bg-accent-contrast focus-visible:ring-gold focus-visible:ring-offset-forest-black"
+            class="btn group min-h-12 w-full rounded-full bg-gold px-6 text-base font-bold text-forest-black hover:bg-accent-contrast focus-visible:ring-gold focus-visible:ring-offset-forest-black sm:w-auto"
           >
             {{ t('campaign.cta') }}
             <svg viewBox="0 0 24 24" class="h-5 w-5 transition-transform group-hover:translate-x-1 rtl:-scale-x-100 rtl:group-hover:-translate-x-1" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
