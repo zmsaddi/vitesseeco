@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { campaignSeenKey, type HomeCampaign } from '~~/shared/campaign'
+import { buyNowQuery } from '~~/shared/buyNow'
 
 /**
  * The campaign, once, as a dialog over the home page.
@@ -66,11 +67,7 @@ const productPath = computed(() => localePath(`/produits/${product.value.slug}`)
 const buyPath = computed(() =>
   localePath({
     path: '/commande',
-    query: {
-      buy: product.value.id,
-      qty: '1',
-      ...(offer.value ? { promo: offer.value.code } : {}),
-    },
+    query: buyNowQuery({ productId: product.value.id, quantity: 1 }, offer.value?.code),
   })
 )
 
