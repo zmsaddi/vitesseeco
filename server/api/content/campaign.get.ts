@@ -24,7 +24,8 @@ import { getProduct, getPromo } from '../../catalog'
 import { countPromoRedemptions } from '../../services/promo'
 import { AppError, ERROR_CODES } from '../../../shared/errors'
 import { localeSchema } from '../../../shared/schemas'
-import { CURRENT_CAMPAIGN, campaignStatus, type HomeCampaign } from '../../../shared/campaign'
+import { CURRENT_CAMPAIGN, campaignStatus, type CampaignPicture, type HomeCampaign } from '../../../shared/campaign'
+import type { ProductImage } from '../../catalog/types'
 import type { LocaleCode } from '../../../shared/locales'
 import type { MarketDefinition } from '../../../shared/markets'
 
@@ -54,7 +55,16 @@ async function resolveCampaign(
   const status = campaignStatus({ campaign, now, promo, redemptions, productId: product.id })
   if (status.state === 'hidden') return null
 
-  const image = product.image ?? product.images[0] ?? null
+  const picture = (image: ProductImage | null | undefined): CampaignPicture | null =>
+    image ? { url: image.url, alt: image.alt || product.name, width: image.width, height: image.height } : null
+
+  // The product's main image is already this language's campaign picture when
+  // it has one (never another language's), and the clean photo otherwise; the
+  // clean photo is always first in `images`. The photo is offered as a second
+  // picture only when it is not the main one already.
+  const main = product.image ?? product.images[0] ?? null
+  const cleanPhoto = product.images[0] ?? null
+  const designed = product.campaignImage !== null && main?.url === product.campaignImage.url
 
   return {
     id: campaign.id,
@@ -64,9 +74,9 @@ async function resolveCampaign(
       name: product.name,
       price: product.price,
       compareAtPrice: product.compareAtPrice,
-      image: image
-        ? { url: image.url, alt: image.alt || product.name, width: image.width, height: image.height }
-        : null,
+      image: picture(main),
+      designed,
+      photo: designed && cleanPhoto && cleanPhoto.url !== main?.url ? picture(cleanPhoto) : null,
     },
     freeShipping:
       status.state === 'live_free_shipping'

@@ -139,6 +139,13 @@ export function campaignStatus(input: {
   }
 }
 
+export interface CampaignPicture {
+  url: string
+  alt: string
+  width: number
+  height: number
+}
+
 /**
  * What the home page receives. No customer data: a product as any visitor sees
  * it at this market's price, and the state of a public code.
@@ -152,7 +159,22 @@ export interface HomeCampaign {
     /** Cents, at the market the request's URL selects — the product page's figure. */
     price: number
     compareAtPrice: number | null
-    image: { url: string; alt: string; width: number; height: number } | null
+    /**
+     * The main picture — the product's own main image: this language's
+     * designed campaign picture when it has one, the clean photo otherwise.
+     */
+    image: CampaignPicture | null
+    /**
+     * True when the main picture is the designed campaign picture. That picture
+     * already carries the product's name, its size and the slogans, so the
+     * page must not set the same words beside it.
+     */
+    designed: boolean
+    /**
+     * The clean product photo as a second picture — only when the main one is
+     * the campaign picture. Null when the photo is already the main picture.
+     */
+    photo: CampaignPicture | null
   }
   /** Present only while the code genuinely waives delivery. */
   freeShipping: {

@@ -74,12 +74,15 @@ const meterStyle = computed(() => ({ width: String(remainingShare.value ?? 0) + 
         >
           {{ t('campaign.headline') }}
         </h2>
-        <p class="mt-4 flex items-center gap-3 text-base font-semibold text-accent-contrast/75">
+        <!-- A designed picture already says the name and both slogans beside
+             these words: they stay in the page for readers and search, out
+             of sight so the band does not say everything twice. -->
+        <p :class="product.designed ? 'sr-only' : 'mt-4 flex items-center gap-3 text-base font-semibold text-accent-contrast/75'">
           <span aria-hidden="true" class="h-px w-8 bg-gold/70" />
           {{ product.name }}
         </p>
 
-        <ul class="mt-8 space-y-3.5">
+        <ul :class="product.designed ? 'sr-only' : 'mt-8 space-y-3.5'">
           <li class="flex items-center gap-3.5 text-lg font-medium sm:text-xl">
             <span class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-gold/15 text-gold ring-1 ring-gold/30">
               <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -101,10 +104,15 @@ const meterStyle = computed(() => ({ width: String(remainingShare.value ?? 0) + 
         </ul>
       </div>
 
-      <!-- The product, on a plate that stays white in both themes so the
-           photograph's own white ground disappears into it. -->
+      <!-- The pictures. The designed campaign picture leads when this
+           language has one, with the clean photo as a card on the corner
+           its composition leaves empty (bottom-end, in both directions);
+           otherwise the clean photo stands alone on its white plate. -->
       <div class="lg:col-start-2 lg:row-span-2 lg:row-start-1">
-        <div class="relative mx-auto w-full max-w-[22rem] sm:max-w-md lg:max-w-[30rem]">
+        <div
+          class="relative mx-auto w-full max-w-[22rem] sm:max-w-md"
+          :class="product.designed ? 'lg:max-w-[34rem]' : 'lg:max-w-[30rem]'"
+        >
           <svg
             viewBox="0 0 400 400"
             aria-hidden="true"
@@ -125,35 +133,71 @@ const meterStyle = computed(() => ({ width: String(remainingShare.value ?? 0) + 
             />
           </svg>
 
-          <div
-            class="relative aspect-square overflow-hidden rounded-[2rem] bg-accent-contrast shadow-[0_40px_90px_-30px_rgb(var(--gold)/0.45)] ring-1 ring-gold/50"
-          >
-            <NuxtImg
-              v-if="product.image"
-              :src="product.image.url"
-              :alt="product.image.alt"
-              width="560"
-              height="560"
-              sizes="88vw sm:448px lg:480px"
-              loading="eager"
-              class="h-full w-full object-contain p-[7%]"
+          <template v-if="product.designed">
+            <div
+              class="relative aspect-square overflow-hidden rounded-[2rem] bg-forest-black shadow-[0_40px_100px_-30px_rgb(var(--spark-from)/0.4)] ring-1 ring-accent-contrast/15"
+            >
+              <NuxtImg
+                v-if="product.image"
+                :src="product.image.url"
+                :alt="t('campaign.visual_alt')"
+                width="640"
+                height="640"
+                sizes="88vw sm:448px lg:544px"
+                loading="eager"
+                class="h-full w-full object-cover"
+              />
+            </div>
+
+            <div
+              v-if="product.photo"
+              class="absolute -bottom-10 -end-3 aspect-square w-[24%] overflow-hidden rounded-2xl bg-accent-contrast p-1.5 shadow-2xl ring-1 ring-gold/60 sm:-bottom-14 sm:-end-10 sm:w-[22%] sm:rounded-3xl sm:p-2"
+            >
+              <NuxtImg
+                :src="product.photo.url"
+                :alt="product.photo.alt"
+                width="200"
+                height="200"
+                sizes="96px sm:136px"
+                loading="eager"
+                class="h-full w-full object-contain"
+              />
+            </div>
+          </template>
+
+          <template v-else>
+            <!-- White in both themes, so the photograph's own white ground
+                 disappears into it. -->
+            <div
+              class="relative aspect-square overflow-hidden rounded-[2rem] bg-accent-contrast shadow-[0_40px_90px_-30px_rgb(var(--gold)/0.45)] ring-1 ring-gold/50"
+            >
+              <NuxtImg
+                v-if="product.image"
+                :src="product.image.url"
+                :alt="product.image.alt"
+                width="560"
+                height="560"
+                sizes="88vw sm:448px lg:480px"
+                loading="eager"
+                class="h-full w-full object-contain p-[7%]"
+              />
+            </div>
+
+            <BrandBolt
+              class="absolute -top-7 end-6 h-20 w-auto drop-shadow-[0_0_22px_rgb(var(--spark-from)/0.55)] sm:-top-9 sm:h-24"
             />
-          </div>
 
-          <BrandBolt
-            class="absolute -top-7 end-6 h-20 w-auto drop-shadow-[0_0_22px_rgb(var(--spark-from)/0.55)] sm:-top-9 sm:h-24"
-          />
-
-          <div
-            class="absolute -bottom-6 start-4 rounded-2xl bg-forest-black px-5 py-3 shadow-xl ring-1 ring-gold/60 sm:-start-6"
-          >
-            <p class="text-[0.7rem] font-bold uppercase tracking-[0.22em] text-gold rtl:tracking-normal">
-              {{ t('campaign.fits') }}
-            </p>
-            <p dir="ltr" class="mt-0.5 font-display text-3xl font-extrabold leading-none">
-              20<span class="px-0.5 text-gold">×</span>4.0
-            </p>
-          </div>
+            <div
+              class="absolute -bottom-6 start-4 rounded-2xl bg-forest-black px-5 py-3 shadow-xl ring-1 ring-gold/60 sm:-start-6"
+            >
+              <p class="text-[0.7rem] font-bold uppercase tracking-[0.22em] text-gold rtl:tracking-normal">
+                {{ t('campaign.fits') }}
+              </p>
+              <p dir="ltr" class="mt-0.5 font-display text-3xl font-extrabold leading-none">
+                20<span class="px-0.5 text-gold">×</span>4.0
+              </p>
+            </div>
+          </template>
         </div>
       </div>
 

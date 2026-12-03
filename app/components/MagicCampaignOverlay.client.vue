@@ -266,9 +266,51 @@ function onPanelKeydown(event: KeyboardEvent): void {
           <div
             class="grid min-h-0 grid-cols-[4rem_minmax(0,1fr)] items-center gap-x-3.5 gap-y-3 overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] sm:items-stretch sm:gap-0 sm:overflow-visible sm:p-0"
           >
-            <!-- The product. White in both themes, so the photograph's own
-                 white ground disappears into it. -->
+            <!-- The designed campaign picture when this language has one:
+                 whole on a wide screen, over a blurred copy of itself so the
+                 column has no bars whatever its height, with the clean photo
+                 on its empty corner; on a phone, its tube and halo cropped to
+                 a thumbnail. Otherwise the clean photo, on white in both
+                 themes so its own white ground disappears. -->
             <div
+              v-if="product.designed"
+              class="relative h-16 w-16 self-start overflow-hidden rounded-2xl bg-forest-black ring-1 ring-gold/40 sm:row-span-3 sm:h-auto sm:w-auto sm:self-stretch sm:rounded-none sm:ring-0"
+            >
+              <NuxtImg
+                v-if="product.image"
+                :src="product.image.url"
+                alt=""
+                aria-hidden="true"
+                width="480"
+                height="480"
+                sizes="64px sm:360px"
+                class="absolute inset-0 hidden h-full w-full scale-125 object-cover opacity-70 blur-2xl sm:block"
+              />
+              <NuxtImg
+                v-if="product.image"
+                :src="product.image.url"
+                :alt="t('campaign.visual_alt')"
+                width="480"
+                height="480"
+                sizes="64px sm:360px"
+                class="h-full w-full scale-[1.55] object-cover sm:absolute sm:inset-0 sm:scale-100 sm:object-contain"
+              />
+              <div
+                v-if="product.photo"
+                class="absolute bottom-3 end-3 hidden aspect-square w-1/5 overflow-hidden rounded-xl bg-accent-contrast p-1 shadow-2xl ring-1 ring-gold/60 sm:block"
+              >
+                <NuxtImg
+                  :src="product.photo.url"
+                  :alt="product.photo.alt"
+                  width="160"
+                  height="160"
+                  sizes="112px"
+                  class="h-full w-full object-contain"
+                />
+              </div>
+            </div>
+            <div
+              v-else
               class="relative h-16 w-16 self-start overflow-hidden rounded-2xl bg-accent-contrast ring-1 ring-gold/40 sm:row-span-3 sm:h-auto sm:w-auto sm:self-stretch sm:rounded-none sm:ring-0"
             >
               <NuxtImg
@@ -300,7 +342,12 @@ function onPanelKeydown(event: KeyboardEvent): void {
               >
                 {{ t('campaign.headline') }}
               </h2>
-              <ul class="mt-1 space-y-0.5 text-[0.8125rem] leading-snug text-accent-contrast/85 sm:mt-5 sm:space-y-2.5 sm:text-base">
+              <!-- Beside a designed picture big enough to read (from sm), the
+                   slogans it already carries stay for readers, out of sight. -->
+              <ul
+                class="mt-1 space-y-0.5 text-[0.8125rem] leading-snug text-accent-contrast/85 sm:mt-5 sm:space-y-2.5 sm:text-base"
+                :class="{ 'sm:sr-only': product.designed }"
+              >
                 <li class="flex items-center gap-2.5">
                   <svg viewBox="0 0 24 24" class="hidden h-5 w-5 shrink-0 text-gold sm:block" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M12 3 19.5 6v5.5c0 4.4-3.1 8.2-7.5 9.5-4.4-1.3-7.5-5.1-7.5-9.5V6L12 3Z" />
