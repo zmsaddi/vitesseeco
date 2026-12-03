@@ -1,7 +1,7 @@
 /**
  * axe-core over the purchase path, blocking.
  *
- * Scope: WCAG 2.0/2.1 A + AA, on the six surfaces a customer must cross to
+ * Scope: WCAG 2.0/2.1 A + AA, on the surfaces a customer must cross to
  * hand over money. Any violation in this scope fails CI.
  *
  * Exclusion policy: none exist today. If one ever becomes unavoidable it must
@@ -29,6 +29,13 @@ const SURFACES: Surface[] = [
   { name: 'product', path: `/produits/${displayProduct.slug}` },
   { name: 'cart', path: '/panier', ready: 'li input[type="number"]', cart: true },
   { name: 'checkout', path: '/commande', ready: 'input[autocomplete="postal-code"]', cart: true },
+  // A direct purchase, with a code the server refuses: the product card, the
+  // promo field and its refusal are all on screen when axe looks.
+  {
+    name: 'checkout-buy-now',
+    path: `/commande?buy=${displayProduct._id}&qty=1&promo=NOPE`,
+    ready: '#direct-promo[aria-invalid="true"]',
+  },
   { name: 'login', path: '/connexion', ready: 'input[type="email"]' },
 ]
 

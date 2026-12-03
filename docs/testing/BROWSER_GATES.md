@@ -20,7 +20,9 @@ The fixture catalogue is served by [`server/catalog/fixture.ts`](../../server/ca
 a fake Sanity client dispatching the same GROQ constants the production client
 sends, over documents stored in the projected shape those queries return — so
 the whole `parse.ts` validation pipeline runs unchanged. Six products, four
-categories, four shipping methods, one promo code, one article, two FAQ
+categories, four shipping methods, three promo codes (`FIXTURE10`, ten percent;
+`FIXTUREFREESHIP`, free shipping; `FIXTUREEXPIRED`, free shipping past its end
+date — a campaign link opened after the campaign), one article, two FAQ
 entries; at least five products must stay sellable or the Merchant feeds
 refuse to publish (`MINIMUM_PLAUSIBLE_OFFERS`).
 
@@ -77,6 +79,9 @@ in once per file: credential routes allow eight calls a quarter of an hour, so
 a run repeated within that window is refused until it passes (or until the
 rig's `rate_limits` rows are cleared, as the money gate does).
 
+The buy-now spec needs the same `DATABASE_URL`: it reads its cash order back
+from PostgreSQL — one line, the product bought, nothing from the basket.
+
 **Re-seed between full runs.** The checkout journey places a real cash order
 and holds real stock; a second run against the leftovers asserts stock counts
 that are no longer true. `seed-candidate` is the reset button — it truncates
@@ -97,8 +102,8 @@ npm run verify:frontend -- http://127.0.0.1:3000
 
 | Suite | Project | Owns |
 |---|---|---|
-| [`functional/`](../../tests/e2e/playwright/functional) | `functional` | the journey home → listing → PDP → basket → repricing → checkout (COD) → confirmation; sold-out, colour siblings, undo, promo; the server-price-authority contract; what the customer is told when a request is refused or fails — the field at fault, how long a rate limit lasts, and never an empty page in place of a failed load; the invoice page on a counter tablet (the customer's screen through reload, back and history-menu jumps within the same page load; a jump to a page loaded earlier in the tab is the device lock's to close, not the page's) |
-| [`a11y/`](../../tests/e2e/playwright/a11y) | `a11y` | axe WCAG 2.0/2.1 A+AA on home, listing, PDP, cart, checkout, login — zero violations, blocking |
+| [`functional/`](../../tests/e2e/playwright/functional) | `functional` | the journey home → listing → PDP → basket → repricing → checkout (COD) → confirmation; "buy now" — one product from its page to a placed order with the basket left exactly as it was, a campaign link's free-shipping code, a refused code said and replaced, a broken link called broken; sold-out, colour siblings, undo, promo; the server-price-authority contract; what the customer is told when a request is refused or fails — the field at fault, how long a rate limit lasts, and never an empty page in place of a failed load; the invoice page on a counter tablet (the customer's screen through reload, back and history-menu jumps within the same page load; a jump to a page loaded earlier in the tab is the device lock's to close, not the page's) |
+| [`a11y/`](../../tests/e2e/playwright/a11y) | `a11y` | axe WCAG 2.0/2.1 A+AA on home, listing, PDP, cart, checkout, the "buy now" checkout (with a refused code on screen), login — zero violations, blocking |
 | [`rtl/`](../../tests/e2e/playwright/rtl) | `rtl` | `lang`/`dir`, geometric mirroring (header, popover alignment, inline icon order), what must NOT mirror (brand artwork, digits, phone numbers), Arabic funnel content, and reflow at 320/390/1366 in fr and ar |
 | [`visual/`](../../tests/e2e/playwright/visual) | `visual` | eight screenshots: home/listing/PDP/cart/checkout mobile, home/PDP desktop, Arabic PDP mobile |
 

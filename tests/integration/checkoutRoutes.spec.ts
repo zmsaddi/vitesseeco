@@ -57,6 +57,8 @@ const stripeDouble = vi.hoisted(() => ({
   sessions: new Map<string, { id: string; status: string; client_secret: string | null; expiresAt: Date }>(),
   created: [] as string[],
   expired: [] as string[],
+  /** The address each session was told to send the customer back to. */
+  returnUrls: [] as string[],
   /** Runs while Stripe is being asked — the seconds in which a cancellation can land. */
   duringCreate: null as null | ((orderNumber: string) => Promise<void>),
   failNextCreate: false,
@@ -81,7 +83,8 @@ vi.mock('../../server/payments/stripe', async (importOriginal) => ({
       },
     },
   }),
-  createCheckoutSession: async (input: { orderNumber: string }) => {
+  createCheckoutSession: async (input: { orderNumber: string; returnUrl: string }) => {
+    stripeDouble.returnUrls.push(input.returnUrl)
     if (stripeDouble.failNextCreate) {
       stripeDouble.failNextCreate = false
       throw new Error('Stripe could not be reached')
@@ -273,6 +276,7 @@ describe.skipIf(!hasDatabase)('the checkout routes', () => {
     stripeDouble.sessions.clear()
     stripeDouble.created.length = 0
     stripeDouble.expired.length = 0
+    stripeDouble.returnUrls.length = 0
     stripeDouble.duringCreate = null
     stripeDouble.failNextCreate = false
     paypalDouble.captures = 0
@@ -374,6 +378,51 @@ describe.skipIf(!hasDatabase)('the checkout routes', () => {
       expect(order.stripeSessionId).toBeNull()
       // The session made meanwhile can take no money either.
       expect(stripeDouble.expired).toEqual(['cs_test_double1'])
+    })
+
+    it('sends a direct purchase back with its line, so the confirmation page leaves the basket alone', async () => {
+      // The confirmation page may open in a tab a bank's app chose, where
+      // nothing the checkout tab stored exists: the address is all it has.
+      const response = await checkout(crypto.randomUUID(), {
+        directPurchase: true,
+        cart: { lines: [{ productId: BIKE, quantity: 1 }] },
+      })
+
+      expect(response.status).toBe(200)
+      const [returnUrl] = stripeDouble.returnUrls
+      const query = new URL(returnUrl!.replace('{CHECKOUT_SESSION_ID}', 'cs_test_x')).searchParams
+      expect(query.get('order')).toBe(response.body.orderNumber)
+      expect(query.get('buy')).toBe(BIKE)
+      expect(query.get('qty')).toBe('1')
+      expect(query.get('session')).toBe('cs_test_x')
+      // Stripe fills the session id in itself; it must reach Stripe unescaped.
+      expect(returnUrl).toContain('&session={CHECKOUT_SESSION_ID}')
+    })
+
+    it('sends a basket checkout back with the order alone', async () => {
+      const response = await checkout(crypto.randomUUID())
+
+      expect(response.status).toBe(200)
+      const query = new URL(stripeDouble.returnUrls[0]!).searchParams
+      expect(query.get('order')).toBe(response.body.orderNumber)
+      expect(query.has('buy')).toBe(false)
+    })
+
+    it('refuses a "direct purchase" of more than one line before anything is placed', async () => {
+      const key = crypto.randomUUID()
+      const response = await checkout(key, {
+        directPurchase: true,
+        cart: {
+          lines: [
+            { productId: BIKE, quantity: 1 },
+            { productId: 'product-other', quantity: 1 },
+          ],
+        },
+      })
+
+      expect(response.status).toBe(400)
+      expect(stripeDouble.returnUrls).toEqual([])
+      await expect(orderWithKey(key)).rejects.toThrow()
     })
   })
 

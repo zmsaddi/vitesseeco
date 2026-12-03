@@ -30,6 +30,7 @@ interface FixturePromo {
   code: string
   discountType: string
   discountValue: number
+  validUntil?: string | null
 }
 
 interface FixtureCatalogue {
@@ -48,6 +49,18 @@ const firstPromo = catalogue.promos[0]
 if (!firstPromo) throw new Error('fixture-catalogue.json declares no promo code')
 export const fixturePromo: FixturePromo = firstPromo
 
+const freeShipping = catalogue.promos.find((promo) => promo.discountType === 'free_shipping' && !promo.validUntil)
+if (!freeShipping) throw new Error('fixture-catalogue.json declares no free-shipping promo code')
+/** Waives the delivery line and nothing else — what the home-page campaign's code does. */
+export const freeShippingPromo: FixturePromo = freeShipping
+
+const ended = catalogue.promos.find(
+  (promo) => promo.discountType === 'free_shipping' && !!promo.validUntil && new Date(promo.validUntil) < new Date()
+)
+if (!ended) throw new Error('fixture-catalogue.json declares no free-shipping promo code past its end date')
+/** The campaign's code after the campaign: a link that still carries it must still sell, at the normal price. */
+export const endedPromo: FixturePromo = ended
+
 function bySlugOrThrow(id: string): FixtureProduct {
   const product = catalogue.products.find((p) => p._id === id)
   if (!product) throw new Error(`fixture-catalogue.json no longer holds ${id}`)
@@ -59,6 +72,8 @@ export const journeyProduct = bySlugOrThrow('fixture-bike-in-stock')
 /** Read-only product for PDP/a11y/RTL/visual specs — no spec ever orders it. */
 export const displayProduct = bySlugOrThrow('fixture-bike-sibling')
 export const outOfStockProduct = bySlugOrThrow('fixture-bike-out-of-stock')
+/** The one product the "buy now" spec orders. Owned by buy-now.spec.ts alone. */
+export const directPurchaseProduct = bySlugOrThrow('fixture-spare-part')
 
 export function onHand(id: string): number {
   const row = catalogue.inventory[id]
