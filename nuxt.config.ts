@@ -1,5 +1,6 @@
 import { DEFAULT_LOCALE, LOCALES, PRIMARY_DOMAIN } from './shared/locales'
 import { retiredProductRedirects } from './shared/retiredProducts'
+import { shortLinkRedirects } from './shared/shortLinks'
 
 /**
  * The catalogue's Sanity coordinates, needed at BUILD time by the image
@@ -141,10 +142,14 @@ export default defineNuxtConfig({
 
   /**
    * Withdrawn products answer 301 to their successor, in every locale — see
-   * shared/retiredProducts.ts. As route rules, Vercel serves them at the edge
-   * without waking a function.
+   * shared/retiredProducts.ts. Campaign short links (/magic, /nl/magic…)
+   * answer 302 to a direct purchase — see shared/shortLinks.ts. As route
+   * rules, Vercel serves them at the edge without waking a function.
    */
-  routeRules: retiredProductRedirects(LOCALES.map((locale) => locale.prefix)),
+  routeRules: {
+    ...retiredProductRedirects(LOCALES.map((locale) => locale.prefix)),
+    ...shortLinkRedirects(LOCALES.map((locale) => locale.prefix)),
+  },
 
   typescript: {
     strict: true,

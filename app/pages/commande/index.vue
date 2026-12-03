@@ -1,7 +1,10 @@
 <script setup lang="ts">
-import { apiError, apiErrorMessage } from '~/utils/apiError'
+import { apiError, apiErrorMessage, refusesPromo, unavailableProducts } from '~/utils/apiError'
+import type { CartLine } from '~/composables/useCart'
 import { loadStripe, type StripeEmbeddedCheckout } from '@stripe/stripe-js'
 import { ONLINE_HOLD_MS } from '~~/shared/holds'
+import { buyNowQuery } from '~~/shared/buyNow'
+import { readBuyNow } from '~~/shared/readBuyNow'
 
 /**
  * Checkout.
@@ -15,12 +18,52 @@ import { ONLINE_HOLD_MS } from '~~/shared/holds'
  * Stripe's form is embedded here rather than on a redirect page: the customer
  * stays on our URL and our design, and only the embedded mode can update
  * shipping options while an address is being typed.
+ *
+ * Two things can be bought here: the basket, or — "buy now" — one product
+ * straight from its page, named in the URL (shared/buyNow.ts). A direct
+ * purchase neither reads the basket nor changes it, before or after the order.
  */
 const cart = useCart()
+const route = useRoute()
+const router = useRouter()
 const localePath = useLocalePath()
 const { locale, t } = useI18n()
 const { formatDecimal } = useFormatPrice()
 const config = useRuntimeConfig()
+
+/**
+ * The direct purchase the URL names, if it names one. Judged by the schemas
+ * the order endpoint applies; a link that fails them is said to be broken
+ * (`directInvalid`) rather than turned into a basket checkout, which would sell
+ * the customer whatever their basket held instead of what they clicked.
+ */
+const direct = computed(() => readBuyNow(route.query))
+const buyNow = computed(() => (direct.value.kind === 'valid' ? direct.value : null))
+const directInvalid = computed(() => direct.value.kind === 'invalid')
+/** Set once the server says the product can no longer be sold. */
+const directWithdrawn = ref(false)
+/** A code the server priced and did not apply — not sent again until the customer applies one. */
+const refusedPromo = ref<string | null>(null)
+
+/**
+ * What is being bought: the one line of a direct purchase, or the basket.
+ * Every request below — the shipping lookup, the totals, the order — reads
+ * these and never the basket directly, so the two modes cannot mix.
+ */
+const purchaseLines = computed<CartLine[]>(() => {
+  if (!buyNow.value) return cart.lines.value
+  return directWithdrawn.value ? [] : [buyNow.value.line]
+})
+const purchasePromo = computed<string | null>(() => {
+  if (!buyNow.value) return cart.promoCode.value
+  const code = buyNow.value.promo.code
+  return code && code !== refusedPromo.value ? code : null
+})
+const purchaseCart = computed(() => ({
+  lines: purchaseLines.value,
+  ...(purchasePromo.value ? { promoCode: purchasePromo.value } : {}),
+}))
+const nothingToBuy = computed(() => purchaseLines.value.length === 0)
 
 const { data: me } = await useFetch<{
   id: string
@@ -54,12 +97,29 @@ const selectedShipping = ref<string | null>(null)
 // shrinks back when the bridge is removed.
 const selectedPayment = ref<'stripe' | 'paypal' | 'cod' | 'in_store'>('stripe')
 
+interface PricedLine {
+  productId: string
+  slug: string
+  name: string
+  color: string | null
+  image: string | null
+  quantity: number
+  unitPrice: string
+  lineTotal: string
+  available: number
+}
+
 interface Totals {
+  lines: PricedLine[]
   subtotal: string
   discount: string
   shipping: string
+  /** What a free-shipping code took off the delivery line; "0.00" when nothing. */
+  shippingWaived: string
   total: string
-  promo: { code: string; applied: boolean } | null
+  promo: { code: string; applied: boolean; reason?: string } | null
+  /** Null when priced without a delivery method: shipping and total are then not yet figures. */
+  shippingMethod: { code: string; name: string } | null
 }
 
 const shippingOptions = ref<ShippingOption[]>([])
@@ -100,15 +160,28 @@ const shippingAttempt = ref(0)
  * basket of tubes, the van as soon as a bike is in it.
  */
 const basketProductIds = computed(() =>
-  [...new Set(cart.lines.value.map((line) => line.productId))].sort().join(',')
+  [...new Set(purchaseLines.value.map((line) => line.productId))].sort().join(',')
 )
+
+/**
+ * The delivery and payment the customer had chosen when the LINES changed under
+ * an unchanged address, given back if the new list still offers that delivery.
+ * A line withdrawn at checkout changes the basket, which re-asks the options:
+ * the choice was dropped with them, and the remaining lines were never priced —
+ * "choose a delivery method" under a method the customer had just chosen. A new
+ * address still asks the customer again.
+ */
+const carriedChoice: { shipping: string | null; payment: 'stripe' | 'paypal' | 'cod' | 'in_store' | null } = {
+  shipping: null,
+  payment: null,
+}
 
 // Delivery options follow the address and the basket, and are re-asked
 // whenever either changes — a method that served the old postcode, or the old
 // basket, may not serve the new one.
 watch(
   () => [destination.country, destination.postalCode, shippingAttempt.value, basketProductIds.value] as const,
-  async (_current, _previous, onCleanup) => {
+  async (current, previous, onCleanup) => {
     // Typing a postcode asks once per keystroke past the third, and the
     // answers can come back in any order. Only the latest address may write:
     // an earlier lookup landing late, or failing late, would otherwise put its
@@ -117,6 +190,14 @@ watch(
     onCleanup(() => {
       superseded = true
     })
+    const sameAddress = current[0] === previous[0] && current[1] === previous[1]
+    if (!sameAddress) {
+      carriedChoice.shipping = null
+      carriedChoice.payment = null
+    } else if (selectedShipping.value) {
+      carriedChoice.shipping = selectedShipping.value
+      carriedChoice.payment = selectedPayment.value
+    }
     selectedShipping.value = null
     shippingOptions.value = []
     shippingError.value = null
@@ -150,10 +231,19 @@ watch(
         selectedPayment.value = pendingRestore.payment
         pendingRestore.payment = null
       }
+    } else if (carriedChoice.shipping && result.methods.some((option) => option.code === carriedChoice.shipping)) {
+      // Same address, other lines, and still offered: kept. Payment follows;
+      // one no longer offered falls back by the watcher below.
+      selectedShipping.value = carriedChoice.shipping
+      if (carriedChoice.payment) selectedPayment.value = carriedChoice.payment
     } else if (result.methods.length === 1) {
       // Exactly one option is not a choice; selecting it saves a pointless click.
       selectedShipping.value = result.methods[0]!.code
     }
+    // Asked and answered: what was carried has been given back or no longer
+    // applies, and must not come back with some later answer.
+    carriedChoice.shipping = null
+    carriedChoice.payment = null
   }
 )
 
@@ -187,16 +277,32 @@ watch(paymentOptions, (options) => {
   }
 })
 
-watch([selectedShipping, () => cart.lines.value, () => cart.promoCode.value], refreshTotals, { deep: true })
+watch([selectedShipping, purchaseCart], refreshTotals, { deep: true })
+
+// A direct purchase is priced as soon as the page is up, before any address:
+// the customer sees what they are buying, at what price, and whether their
+// code holds, first. A basket waits for its delivery method, as it always has.
+onMounted(() => {
+  if (buyNow.value) refreshTotals()
+})
 
 const totalsError = ref<string | null>(null)
 /** Which request is the latest; an earlier one answering late must not land over it. */
 let totalsAsked = 0
 
+/**
+ * The line of the direct purchase as the server last priced it — its name,
+ * picture and price for the "what you are buying" card. Kept from the last
+ * answer so a failed re-pricing does not blank the product out of the page.
+ */
+const directLine = ref<PricedLine | null>(null)
+/** More asked for than the shelf holds: said on the line, and the order is not offered. */
+const directShortfall = computed(() => !!directLine.value && directLine.value.available < directLine.value.quantity)
+
 async function refreshTotals(): Promise<void> {
   const asked = ++totalsAsked
   totalsError.value = null
-  if (cart.isEmpty.value || !selectedShipping.value) {
+  if (nothingToBuy.value || (!selectedShipping.value && !buyNow.value)) {
     pricing.value = null
     return
   }
@@ -206,19 +312,28 @@ async function refreshTotals(): Promise<void> {
     const totals = await $fetch<Totals>('/api/cart/price', {
       method: 'POST',
       body: {
-        cart: { lines: cart.lines.value, ...(cart.promoCode.value ? { promoCode: cart.promoCode.value } : {}) },
+        cart: purchaseCart.value,
         locale: locale.value,
-        shipping: {
-          methodCode: selectedShipping.value,
-          country: destination.country,
-          postalCode: destination.postalCode,
-        },
+        ...(selectedShipping.value
+          ? {
+              shipping: {
+                methodCode: selectedShipping.value,
+                country: destination.country,
+                postalCode: destination.postalCode,
+              },
+            }
+          : {}),
       },
     })
     if (asked !== totalsAsked) return
     // A code that prices without applying would refuse the order: dropped and
     // said here, and the watcher prices again without it.
-    if (cart.settlePromo(totals)) promoRefused.value = true
+    if (buyNow.value) {
+      settleDirectPromo(totals)
+      directLine.value = totals.lines.find((line) => line.productId === buyNow.value?.line.productId) ?? null
+    } else if (cart.settlePromo(totals)) {
+      promoRefused.value = true
+    }
     pricing.value = totals
   } catch (err: unknown) {
     if (asked !== totalsAsked) return
@@ -236,15 +351,80 @@ const withdrawn = ref<string[]>([])
 const promoRefused = ref(false)
 
 /**
- * Correct the basket from a refusal, as the basket page does (useCart's
- * `correct`), and keep on screen what went. The watcher above prices what
- * remains — the basket lines and the promo code are both among what it watches.
+ * Correct the purchase from a refusal and keep on screen what went. The
+ * watcher above prices what remains — the lines and the promo code are both
+ * among what it watches.
+ *
+ * A basket is corrected as the basket page corrects it (useCart's `correct`).
+ * A direct purchase has nothing of the basket's to correct: its product, gone,
+ * ends the purchase with a sentence, and its code, refused, stops being sent.
  */
 function correctBasket(err: unknown): boolean {
-  const { withdrawn: gone, promoDropped } = cart.correct(apiError(err))
+  const refusal = apiError(err)
+  if (buyNow.value) {
+    const productId = buyNow.value.line.productId
+    const gone = unavailableProducts(refusal).some((product) => product.productId === productId)
+    if (gone) directWithdrawn.value = true
+    const promoDropped = purchasePromo.value !== null && refusesPromo(refusal)
+    if (promoDropped) refusedPromo.value = purchasePromo.value
+    return gone || promoDropped
+  }
+  const { withdrawn: gone, promoDropped } = cart.correct(refusal)
   withdrawn.value.push(...gone.map((product) => product.name ?? t('cart.an_item')))
   if (promoDropped) promoRefused.value = true
   return gone.length > 0 || promoDropped
+}
+
+/**
+ * The promo field of a direct purchase.
+ *
+ * The checkout had no promo field — codes are typed on the basket page — but a
+ * direct purchase never passes through the basket, and a campaign link brings
+ * its code in the URL. The code lives in the URL like the rest of the purchase,
+ * so a reload keeps it; this field writes it there.
+ */
+const promoInput = ref(buyNow.value?.promo.code ?? buyNow.value?.promo.malformed ?? '')
+
+async function applyDirectPromo(): Promise<void> {
+  // A fresh press asks the server again, even for the code it last refused.
+  refusedPromo.value = null
+  const typed = promoInput.value.trim()
+  await router.replace({ query: { ...route.query, promo: typed || undefined } })
+}
+
+/** A code that priced without applying is refused: said, kept in the field, and no longer sent. */
+function settleDirectPromo(totals: Totals): void {
+  if (purchasePromo.value && totals.promo && !totals.promo.applied) refusedPromo.value = purchasePromo.value
+}
+
+/**
+ * What the promo field says — the basket page's two answers, on the server's
+ * word: refused (not even a code's shape, or priced and not applied), or
+ * applied. Nothing while no code is asked for, or while it is being priced.
+ */
+const directPromoState = computed<'applied' | 'rejected' | null>(() => {
+  const purchase = buyNow.value
+  if (!purchase) return null
+  if (purchase.promo.malformed !== null) return 'rejected'
+  if (purchase.promo.code !== null && purchase.promo.code === refusedPromo.value) return 'rejected'
+  const priced = pricing.value?.promo
+  return priced?.applied && priced.code === purchasePromo.value ? 'applied' : null
+})
+
+/**
+ * Where a placed order is confirmed. A direct purchase carries its line along
+ * — the same query the server writes into the address Stripe returns to — so
+ * the confirmation page knows the basket was not what was bought and leaves it
+ * alone.
+ */
+function confirmationPath(orderNumber: string): string {
+  return localePath({
+    path: '/commande/confirmation',
+    query: {
+      order: orderNumber,
+      ...(buyNow.value ? buyNowQuery(buyNow.value.line, purchasePromo.value) : {}),
+    },
+  })
 }
 
 /**
@@ -395,7 +575,10 @@ watch([purchaseKey, keyBelongsTo, keyMintedAt], saveCheckout)
  * the key and the captcha token are added when it leaves.
  */
 const purchaseRequest = computed(() => ({
-  cart: { lines: cart.lines.value, ...(cart.promoCode.value ? { promoCode: cart.promoCode.value } : {}) },
+  cart: purchaseCart.value,
+  // Changes nothing about the order; the server only writes the line into the
+  // address Stripe returns to, for the confirmation page's sake.
+  ...(buyNow.value ? { directPurchase: true as const } : {}),
   shipping: {
     methodCode: selectedShipping.value,
     destination: { country: destination.country, postalCode: destination.postalCode },
@@ -448,7 +631,8 @@ const captcha = ref<{ reset: () => void } | null>(null)
 
 const canSubmit = computed(
   () =>
-    !cart.isEmpty.value &&
+    !nothingToBuy.value &&
+    !directShortfall.value &&
     !!selectedShipping.value &&
     !!email.value &&
     phone.value.trim().length > 0 &&
@@ -482,8 +666,9 @@ async function submit(): Promise<void> {
     })
 
     if (result.mode === 'cash') {
-      cart.clear()
-      await navigateTo(localePath(`/commande/confirmation?order=${result.orderNumber}`))
+      // A direct purchase leaves the basket exactly as it found it.
+      if (!buyNow.value) cart.clear()
+      await navigateTo(confirmationPath(result.orderNumber))
       return
     }
 
@@ -521,6 +706,12 @@ function failed(err: unknown): void {
   // A line that left the catalogue since the totals were read goes by name,
   // and a stored promo code the server cannot read is dropped, and said so.
   if (!correctBasket(err)) error.value = apiErrorMessage(err, t, locale.value)
+  // A direct purchase's code that ran out between pricing and placing: no order
+  // was written, the totals are asked again without it, and the customer reads
+  // why beside the button — the new total is on screen before any money moves.
+  else if (buyNow.value && refusedPromo.value !== null && refusesPromo(data)) {
+    error.value = t('checkout.direct_promo_refused')
+  }
   // The earlier attempt this key belongs to was closed (abandoned, then swept,
   // or cancelled by the shop). Keeping the key would replay that closed order
   // on every press; the next press starts a fresh purchase instead — and the
@@ -586,8 +777,8 @@ async function mountPayPalButtons(): Promise<void> {
               method: 'POST',
               body: { orderNumber: paypalFlow.value!.orderNumber },
             })
-            cart.clear()
-            await navigateTo(localePath(`/commande/confirmation?order=${paypalFlow.value!.orderNumber}`))
+            if (!buyNow.value) cart.clear()
+            await navigateTo(confirmationPath(paypalFlow.value!.orderNumber))
           } catch (err: unknown) {
             abandonPayPal(err)
           }
@@ -622,6 +813,21 @@ function abandonPayPal(err: unknown): void {
 // leaks a live payment session into the next route.
 onBeforeUnmount(() => embedded.value?.destroy())
 
+/**
+ * When the placeholder holds the form's place. A basket's lines come out of
+ * localStorage, so the server reserves their space from the cookie count until
+ * they are back. A direct purchase is in the URL and needs no basket: its
+ * placeholder holds until the page is mounted, which is when the form —
+ * client-only for its storage and its captcha — can draw.
+ */
+const mounted = ref(false)
+onMounted(() => {
+  mounted.value = true
+})
+const showPlaceholder = computed(() =>
+  buyNow.value ? !mounted.value : !cart.lines.value.length && !!cart.reservedLines.value
+)
+
 useSeoMeta({ title: () => t('checkout.title'), robots: 'noindex' })
 </script>
 
@@ -637,13 +843,25 @@ useSeoMeta({ title: () => t('checkout.title'), robots: 'noindex' })
       The condition is the restored basket rather than hydration — it is true
       when the server renders and stops being true the moment the lines come
       back out of localStorage, which is the moment there is a form to show.
+      A direct purchase has no basket to wait for; see showPlaceholder.
     -->
-    <div
-      v-if="!cart.lines.value.length && cart.reservedLines.value"
-      class="mt-8 grid gap-8 lg:grid-cols-3"
-      aria-hidden="true"
-    >
+    <!--
+      A direct-purchase link that does not hold: said, in the server render,
+      with the two ways on. Never a fallback to the basket — that would sell
+      whatever the basket held to a customer who clicked one product.
+    -->
+    <div v-if="directInvalid" class="mt-8 max-w-2xl">
+      <p class="text-content">{{ $t('checkout.direct_invalid') }}</p>
+      <div class="mt-6 flex flex-wrap gap-3">
+        <NuxtLink :to="localePath('/produits')" class="btn-primary">{{ $t('cart.browse') }}</NuxtLink>
+        <NuxtLink :to="localePath('/panier')" class="btn-secondary">{{ $t('cart.title') }}</NuxtLink>
+      </div>
+    </div>
+
+    <div v-else-if="showPlaceholder" class="mt-8 grid gap-8 lg:grid-cols-3" aria-hidden="true">
       <div class="space-y-8 lg:col-span-2">
+        <!-- The "what you are buying" card of a direct purchase. -->
+        <div v-if="buyNow" class="skeleton h-[188px]" />
         <!-- 588px and 60px, measured: the address block and the strip under it. -->
         <div class="skeleton h-[588px]" />
         <div class="skeleton h-[60px]" />
@@ -652,11 +870,16 @@ useSeoMeta({ title: () => t('checkout.title'), robots: 'noindex' })
     </div>
 
     <ClientOnly v-else>
-      <div v-if="cart.isEmpty.value" class="mt-8">
-        <p v-if="withdrawn.length" role="status" class="mb-4 text-sm text-content">
-          {{ $t('cart.withdrawn', { names: withdrawn.join(', ') }) }}
-        </p>
-        <p class="text-content-muted">{{ $t('cart.empty') }}</p>
+      <div v-if="nothingToBuy" class="mt-8">
+        <!-- A direct purchase whose product the server will no longer sell.
+             The basket was never part of it, so it is not mentioned. -->
+        <p v-if="buyNow" role="status" class="text-content">{{ $t('checkout.direct_unavailable') }}</p>
+        <template v-else>
+          <p v-if="withdrawn.length" role="status" class="mb-4 text-sm text-content">
+            {{ $t('cart.withdrawn', { names: withdrawn.join(', ') }) }}
+          </p>
+          <p class="text-content-muted">{{ $t('cart.empty') }}</p>
+        </template>
         <NuxtLink :to="localePath('/produits')" class="btn-primary mt-6">{{ $t('cart.browse') }}</NuxtLink>
       </div>
 
@@ -683,6 +906,51 @@ useSeoMeta({ title: () => t('checkout.title'), robots: 'noindex' })
 
       <div v-else class="mt-8 grid gap-8 lg:grid-cols-3">
         <div class="space-y-8 lg:col-span-2">
+          <!--
+            What a direct purchase buys, first, above the address: the customer
+            arrived from a product page or a campaign link, not from a basket
+            they assembled, and on a phone the summary column sits below the
+            whole form. One product, its quantity and price, the way back to
+            it, and the sentence that answers "did this empty my basket?".
+          -->
+          <section v-if="buyNow" class="card p-4" aria-labelledby="direct-title">
+            <h2 id="direct-title" class="font-display text-lg font-bold text-content-strong">
+              {{ $t('checkout.direct_title') }}
+            </h2>
+            <div v-if="directLine" class="mt-3 flex gap-4">
+              <!-- Decorative beside the name, which is right there in text. -->
+              <NuxtImg
+                v-if="directLine.image"
+                :src="directLine.image"
+                alt=""
+                width="80"
+                height="80"
+                class="h-20 w-20 shrink-0 rounded-lg object-cover"
+              />
+              <div class="min-w-0 flex-1">
+                <p class="font-medium text-content-strong">{{ directLine.name }}</p>
+                <p v-if="directLine.color" class="text-sm text-content-muted">{{ directLine.color }}</p>
+                <p class="mt-1 text-sm text-content-muted">
+                  {{ $t('checkout.direct_quantity', { count: directLine.quantity }) }}
+                </p>
+                <p v-if="directShortfall" role="alert" class="mt-1 text-sm text-danger">
+                  {{ directLine.available > 0
+                    ? $t('cart.only_left', { count: directLine.available })
+                    : $t('products.out_of_stock') }}
+                </p>
+                <NuxtLink
+                  :to="localePath(`/produits/${directLine.slug}`)"
+                  class="mt-2 inline-block text-sm font-medium text-accent underline underline-offset-2"
+                >
+                  {{ $t('checkout.direct_back') }}
+                </NuxtLink>
+              </div>
+              <p class="shrink-0 font-semibold text-content-strong">{{ formatDecimal(directLine.lineTotal) }}</p>
+            </div>
+            <div v-else class="skeleton mt-3 h-20" aria-hidden="true" />
+            <p class="mt-3 text-sm text-content-muted">{{ $t('checkout.direct_note') }}</p>
+          </section>
+
           <section>
             <h2 class="font-display text-lg font-bold text-content-strong">1. {{ $t('checkout.where') }}</h2>
             <div class="mt-4 grid gap-4 sm:grid-cols-2">
@@ -865,16 +1133,26 @@ useSeoMeta({ title: () => t('checkout.title'), robots: 'noindex' })
               <dt class="text-content-muted">{{ $t('cart.discount') }}</dt>
               <dd class="text-success">−{{ formatDecimal(pricing.discount) }}</dd>
             </div>
-            <div class="flex justify-between">
-              <dt class="text-content-muted">{{ $t('checkout.shipping') }}</dt>
-              <dd class="text-content-strong">
-                {{ pricing.shipping === '0.00' ? $t('checkout.free') : formatDecimal(pricing.shipping) }}
-              </dd>
-            </div>
-            <div class="flex justify-between border-t border-surface-border pt-2 text-base font-bold">
-              <dt class="text-content-strong">{{ $t('cart.total') }}</dt>
-              <dd class="text-content-strong">{{ formatDecimal(pricing.total) }}</dd>
-            </div>
+            <!-- Priced without a delivery method (a direct purchase, before
+                 one is chosen), shipping and total are not figures yet. -->
+            <template v-if="pricing.shippingMethod">
+              <div class="flex justify-between">
+                <dt class="text-content-muted">{{ $t('checkout.shipping') }}</dt>
+                <dd class="text-content-strong">
+                  <!-- A free-shipping code waived it: the rate it no longer
+                       charges is shown struck, so "free" beside a method
+                       listed at 19,90 € explains itself. -->
+                  <s v-if="pricing.shippingWaived && pricing.shippingWaived !== '0.00'" class="me-1 text-content-muted">
+                    {{ formatDecimal(pricing.shippingWaived) }}
+                  </s>
+                  {{ pricing.shipping === '0.00' ? $t('checkout.free') : formatDecimal(pricing.shipping) }}
+                </dd>
+              </div>
+              <div class="flex justify-between border-t border-surface-border pt-2 text-base font-bold">
+                <dt class="text-content-strong">{{ $t('cart.total') }}</dt>
+                <dd class="text-content-strong">{{ formatDecimal(pricing.total) }}</dd>
+              </div>
+            </template>
           </dl>
           <div v-else-if="totalsError" class="mt-4">
             <p role="alert" class="text-sm text-danger">{{ totalsError }}</p>
@@ -882,7 +1160,46 @@ useSeoMeta({ title: () => t('checkout.title'), robots: 'noindex' })
               {{ $t('common.retry') }}
             </button>
           </div>
-          <p v-else class="mt-4 text-sm text-content-muted">{{ $t('checkout.totals_pending') }}</p>
+          <p v-if="!pricing?.shippingMethod && !totalsError" class="mt-4 text-sm text-content-muted">
+            {{ $t('checkout.totals_pending') }}
+          </p>
+
+          <!--
+            The promo field of a direct purchase, which never passes through
+            the basket page where codes are otherwise typed. Its answer is the
+            basket page's — applied, or refused — and a refused code stays in
+            the field and is said, never dropped in silence. Refused also says
+            what is left to do: a campaign link opened after its code ended
+            (date passed, uses gone) still sells, at the normal price on
+            screen. The status region is always in the page so its answer is
+            announced.
+          -->
+          <form v-if="buyNow" class="mt-5" @submit.prevent="applyDirectPromo">
+            <label for="direct-promo" class="text-sm text-content-muted">{{ $t('cart.promo') }}</label>
+            <div class="mt-1 flex gap-2">
+              <input
+                id="direct-promo"
+                v-model="promoInput"
+                type="text"
+                autocomplete="off"
+                autocapitalize="characters"
+                spellcheck="false"
+                maxlength="30"
+                class="field"
+                :aria-invalid="directPromoState === 'rejected' ? 'true' : undefined"
+                aria-describedby="direct-promo-status"
+              />
+              <button type="submit" class="btn-secondary shrink-0">{{ $t('cart.apply') }}</button>
+            </div>
+            <div id="direct-promo-status" role="status">
+              <p v-if="directPromoState === 'rejected'" class="mt-2 text-sm text-danger">
+                {{ $t('checkout.direct_promo_refused') }}
+              </p>
+              <p v-else-if="directPromoState === 'applied'" class="mt-2 text-sm text-success">
+                {{ $t('cart.promo_applied', { code: purchasePromo }) }}
+              </p>
+            </div>
+          </form>
 
           <!-- One live region, always in the page: a screen reader announces
                what is inserted into a region it already knows, while a region
@@ -891,8 +1208,9 @@ useSeoMeta({ title: () => t('checkout.title'), robots: 'noindex' })
             <p v-if="withdrawn.length" class="mt-4 text-sm text-content">
               {{ $t('cart.withdrawn', { names: withdrawn.join(', ') }) }}
             </p>
-            <!-- This page has no promo field, so the code that was dropped is
-                 named here; the totals above are already without it. -->
+            <!-- A basket checkout has no promo field, so the code that was
+                 dropped is named here; the totals above are already without
+                 it. (A direct purchase says it under its own field.) -->
             <p v-if="promoRefused" class="mt-4 text-sm text-danger">
               {{ $t('errors.invalid_promo_code') }}
             </p>

@@ -69,6 +69,10 @@ export default defineRoute({
       subtotal: toDecimalString(breakdown.subtotal),
       discount: toDecimalString(breakdown.discount),
       shipping: toDecimalString(breakdown.shipping),
+      // What a free-shipping code took off the delivery line ("0.00" when
+      // nothing was waived), so the page can show the rate it no longer
+      // charges instead of a bare "free" beside a method listed at 19.90.
+      shippingWaived: toDecimalString(breakdown.shippingWaived),
       total: toDecimalString(breakdown.total),
       promo: breakdown.promo,
       shippingMethod: breakdown.shippingMethod,

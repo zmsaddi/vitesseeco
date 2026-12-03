@@ -8,7 +8,7 @@
  *
  * Persisted to localStorage so a customer can close the tab and come back.
  */
-import { unavailableProducts, type ApiErrorPayload } from '~/utils/apiError'
+import { refusesPromo, unavailableProducts, type ApiErrorPayload } from '~/utils/apiError'
 
 const STORAGE_KEY = 'vitesse.cart.v1'
 const MAX_LINES = 20
@@ -180,10 +180,7 @@ export function useCart() {
     // placement (expired, used up, mistyped into another code's shape): the
     // order is always refused while it is stored, and checkout has no field to
     // clear it from.
-    const promoDropped =
-      promoCode.value !== null &&
-      (refusal.code === 'PROMO_EXHAUSTED' ||
-        (refusal.details?.issues ?? []).some((issue) => issue.path === 'cart.promoCode'))
+    const promoDropped = promoCode.value !== null && refusesPromo(refusal)
     if (promoDropped) applyPromo(null)
 
     return { withdrawn, promoDropped }

@@ -4,6 +4,7 @@ import { localizedUrl, type LocaleCode } from '~~/shared/locales'
 import { ORGANISATION, RETURN_POLICY, SITE_URL } from '~~/shared/organisation'
 import { marketForLocale } from '~~/shared/markets'
 import { groupId } from '~~/shared/product-group'
+import { buyNowQuery } from '~~/shared/buyNow'
 
 /**
  * Product page.
@@ -125,6 +126,29 @@ watch(product, () => {
   selectedImage.value = 0
   quantity.value = 1
 })
+
+/**
+ * Sold out only when the stock store SAYS so. An unreadable count still sells:
+ * the reservation at checkout is the real gate (see the stock line below).
+ */
+const soldOut = computed(() => product.value?.available != null && product.value.available <= 0)
+
+/** The selector's ceiling: ten a line, or what the shelf holds when it is fewer. */
+const maxQuantity = computed(() => Math.max(1, Math.min(10, product.value?.available ?? 10)))
+
+/**
+ * "Buy now": straight to checkout with this product alone, in the quantity
+ * selected. The basket is neither read nor touched — the purchase travels in
+ * the URL (shared/buyNow.ts), and the checkout prices and reserves exactly that
+ * one line. The field can be cleared or typed past its max, so what it holds is
+ * clamped here rather than trusted.
+ */
+function buyNow(): void {
+  if (!product.value || soldOut.value) return
+  const typed = Number(quantity.value)
+  const count = Number.isInteger(typed) ? Math.min(maxQuantity.value, Math.max(1, typed)) : 1
+  navigateTo(localePath({ path: '/commande', query: buyNowQuery({ productId: product.value.id, quantity: count }) }))
+}
 
 function addToCart(): void {
   if (!product.value) return
@@ -418,47 +442,53 @@ useHead(() => {
           </ul>
         </div>
 
-        <div class="mt-8 flex flex-wrap items-center gap-3">
-          <label class="flex items-center gap-2">
-            <span class="text-sm text-content-muted">{{ $t('product.quantity') }}</span>
-            <input
-              v-model.number="quantity"
-              type="number"
-              min="1"
-              :max="Math.max(1, Math.min(10, product.available ?? 10))"
-              class="field w-20"
-            />
-          </label>
-          <button
-            type="button"
-            class="btn-primary flex-1 sm:flex-none sm:px-8"
-            :disabled="product.available !== null && product.available <= 0"
-            @click="addToCart"
-          >
-            {{ added ? $t('product.added') : $t('product.add_to_cart') }}
-          </button>
+        <div class="mt-8 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <label class="flex items-center gap-2">
+              <span class="text-sm text-content-muted">{{ $t('product.quantity') }}</span>
+              <input v-model.number="quantity" type="number" min="1" :max="maxQuantity" class="field w-20" />
+            </label>
+
+            <!--
+              The wishlist had storage, a page and a composable, and not one
+              control anywhere in the shop could put anything into it. This is
+              that control.
+            -->
+            <button
+              type="button"
+              class="btn-secondary shrink-0 px-4"
+              :aria-pressed="wishlist.has(product.id)"
+              :aria-label="$t('wishlist.save_item', { name: product.name })"
+              @click="wishlist.toggle(product.id)"
+            >
+              <Icon
+                :name="wishlist.has(product.id) ? 'ph:heart-fill' : 'ph:heart'"
+                class="h-5 w-5"
+                :class="wishlist.has(product.id) ? 'text-accent' : ''"
+              />
+              <span class="ms-2 hidden sm:inline">
+                {{ wishlist.has(product.id) ? $t('wishlist.saved') : $t('wishlist.save') }}
+              </span>
+            </button>
+          </div>
 
           <!--
-            The wishlist had storage, a page and a composable, and not one
-            control anywhere in the shop could put anything into it. This is
-            that control.
+            Two ways to buy, same size, side by side (stacked on a phone).
+            "Buy now" leads: most orders here are a single bike — one product,
+            one colour — so the shortest path to checkout is the main path, and
+            it is the path the home-page campaign links to. "Add to basket"
+            stays one tap away for a bike with its helmet and lock. The checkout
+            says, in so many words, that a direct purchase leaves the basket as
+            it was, which answers the one worry this order of buttons raises.
           -->
-          <button
-            type="button"
-            class="btn-secondary shrink-0 px-4"
-            :aria-pressed="wishlist.has(product.id)"
-            :aria-label="$t('wishlist.save_item', { name: product.name })"
-            @click="wishlist.toggle(product.id)"
-          >
-            <Icon
-              :name="wishlist.has(product.id) ? 'ph:heart-fill' : 'ph:heart'"
-              class="h-5 w-5"
-              :class="wishlist.has(product.id) ? 'text-accent' : ''"
-            />
-            <span class="ms-2 hidden sm:inline">
-              {{ wishlist.has(product.id) ? $t('wishlist.saved') : $t('wishlist.save') }}
-            </span>
-          </button>
+          <div class="grid gap-3 sm:grid-cols-2">
+            <button type="button" class="btn-primary" :disabled="soldOut" @click="buyNow">
+              {{ $t('product.buy_now') }}
+            </button>
+            <button type="button" class="btn-secondary" :disabled="soldOut" @click="addToCart">
+              {{ added ? $t('product.added') : $t('product.add_to_cart') }}
+            </button>
+          </div>
         </div>
 
         <p v-if="cartFull" role="alert" class="mt-3 text-sm text-danger">
@@ -476,8 +506,10 @@ useHead(() => {
 
     <!-- On a phone the gallery fills the first screen and the buy button lands
          below the fold — the eye-walk screenshots showed exactly that. This bar
-         keeps the decision (price) and the action (add) under the thumb at all
-         times. Desktop keeps the in-page button. -->
+         keeps the decision (price) and the page's leading action under the
+         thumb at all times: "Buy now", as in the page. There is room for one
+         button beside the price at 320px; "Add to basket" is right under the
+         price in the page. Desktop keeps the in-page buttons. -->
     <div
       class="fixed inset-x-0 bottom-0 z-40 border-t border-surface-border bg-surface-raised/95 px-4 py-3 backdrop-blur lg:hidden"
       :style="{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }"
@@ -487,17 +519,8 @@ useHead(() => {
           <p class="truncate text-xs text-content-muted">{{ product.name }}</p>
           <p class="text-lg font-bold text-accent">{{ formatCents(product.price) }}</p>
         </div>
-        <button
-          type="button"
-          class="btn-primary shrink-0 px-6"
-          :disabled="product.available !== null && product.available <= 0"
-          @click="addToCart"
-        >
-          {{ added
-            ? $t('product.added')
-            : product.available !== null && product.available <= 0
-              ? $t('products.out_of_stock')
-              : $t('product.add_to_cart') }}
+        <button type="button" class="btn-primary shrink-0" :disabled="soldOut" @click="buyNow">
+          {{ soldOut ? $t('products.out_of_stock') : $t('product.buy_now') }}
         </button>
       </div>
     </div>

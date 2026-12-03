@@ -21,6 +21,8 @@ test('a sold-out product says so and refuses the basket', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(outOfStockProduct.name.fr)
   await expect(page.getByText('Épuisé').first()).toBeVisible()
   await expect(page.getByRole('button', { name: 'Ajouter au panier' })).toBeDisabled()
+  // Nor may it be bought directly.
+  await expect(page.getByRole('button', { name: message('product.buy_now') })).toBeDisabled()
 })
 
 test('colours of one model link each other, with the current one marked', async ({ page }) => {
