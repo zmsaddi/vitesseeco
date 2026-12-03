@@ -20,7 +20,7 @@ Electric-mobility retailer in Poitiers, France. Bikes, parts, accessories, kids.
 | **Address** | 32 Rue du Faubourg du Pont Neuf, 86000 Poitiers |
 | **Company** | VITESSE ECO SAS · SIREN 100 732 247 · TVA FR43 100 732 247 |
 | **Markets** | FR (primary) · BE · NL · DE · ES |
-| **Languages** | fr (default) · en · nl · de · es · ar — 880 keys × 6, kept in sync by a gate |
+| **Languages** | fr (default) · en · nl · de · es · ar — 905 keys × 6, kept in sync by a gate |
 | **Catalogue** | Sanity `2jvnjf0c` / `production` — 146 products, one per colour |
 | **Node** | v24 |
 
@@ -111,7 +111,7 @@ documented in [docs/testing/BROWSER_GATES.md](docs/testing/BROWSER_GATES.md).
 ```
 app/                       ← Nuxt 4 layout: everything client-facing
   pages/                   ← 32 pages, incl. admin/ (6) compte/ (4) commande/ (2)
-  components/              ← BrandBolt, BrandMark, CaptchaWidget, ContactLink, MarketSuggestion, SignaturePad, SiteHeader, SiteFooter
+  components/              ← BrandBolt, BrandMark, CampaignCode, CaptchaWidget, ContactLink, MagicCampaign, MagicCampaignOverlay (client-only), MarketSuggestion, SignaturePad, SiteHeader, SiteFooter
   composables/             ← useCart, useFormatDate (locale + Europe/Paris pinned), useFormatPrice, useWishlist
   layouts/ middleware/ plugins/
 server/
@@ -125,7 +125,7 @@ server/
   payments/                ← adapter registry (index.ts): stripe | cod | in_store — linkInvoices + handover invoice Payment Link sales from admin/factures — plus paypal, a TEMPORARY direct bridge until Stripe's own PayPal activates (removal recipe in server/payments/paypal.ts)
   feeds/ middleware/ plugins/
 shared/                    ← used by BOTH sides: money, locales, markets, schemas, errors, organisation, receiptLanguage, campaign
-i18n/locales/              ← 6 files × 880 keys
+i18n/locales/              ← 6 files × 905 keys
 cms/                       ← Sanity Studio, its own app and package.json, excluded from Vercel
 scripts/                   ← the gates + dev-db + seed-inventory + seed-candidate + redact-sanity-order-pii
 tests/                     ← unit/ (23 files) integration/ (11 suites, real PostgreSQL) e2e/ (5 browser gates + playwright/ candidate specs)

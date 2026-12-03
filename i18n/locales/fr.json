@@ -244,6 +244,35 @@
     "undo_failed": "Impossible de restaurer cet article.",
     "withdrawn": "Nous avons retiré de votre panier ce qui n'est plus en vente : {names}."
   },
+  "campaign": {
+    "buy_now": "Acheter maintenant",
+    "close": "Fermer l'annonce",
+    "code_copied": "Code copié",
+    "condition": "Valable sur les paniers composés uniquement de Magic Inner Tube.",
+    "copy_code": "Copier le code",
+    "cta": "Découvrir la chambre à air",
+    "eyebrow": "Nouveau",
+    "fits": "Fatbike",
+    "free_shipping": "Livraison offerte",
+    "headline": "La chambre à air magique.",
+    "limited_time": "Durée limitée",
+    "line_adventure": "N'arrêtez pas l'aventure.",
+    "line_protect": "Protégez-vous des crevaisons.",
+    "min_order": "Dès {amount} d'achat.",
+    "price": "Prix",
+    "remaining": {
+      "few": "Plus que {count} livraisons offertes",
+      "many": "Plus que {count} livraisons offertes",
+      "one": "Plus que {count} livraison offerte",
+      "other": "Plus que {count} livraisons offertes",
+      "two": "Plus que {count} livraisons offertes",
+      "zero": "Plus que {count} livraison offerte"
+    },
+    "see_product": "Voir le produit",
+    "timer_note": "Cette annonce se ferme d'elle-même après {seconds} secondes. Survolez-la ou parcourez-la au clavier pour arrêter le décompte.",
+    "until": "Jusqu'au {date}",
+    "with_code": "avec le code"
+  },
   "cgv": {
     "data_link": "Politique de confidentialité",
     "data_p1": "Pour traiter une commande, nous avons besoin de votre nom, de votre e-mail, de votre téléphone et de votre adresse de livraison. Ces données sont traitées par VITESSE ECO en qualité de responsable de traitement, afin d'exécuter le contrat qui nous lie, et ne sont ni vendues ni louées.",

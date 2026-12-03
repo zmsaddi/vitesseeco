@@ -244,6 +244,35 @@
     "undo_failed": "Dieser Artikel konnte nicht wiederhergestellt werden.",
     "withdrawn": "Was nicht mehr erhältlich ist, haben wir aus Ihrem Warenkorb entfernt: {names}."
   },
+  "campaign": {
+    "buy_now": "Jetzt kaufen",
+    "close": "Angebot schließen",
+    "code_copied": "Code kopiert",
+    "condition": "Gilt für Warenkörbe, die ausschließlich Magic Inner Tubes enthalten.",
+    "copy_code": "Code kopieren",
+    "cta": "Schlauch entdecken",
+    "eyebrow": "Neu",
+    "fits": "Fatbike",
+    "free_shipping": "Versandkostenfrei",
+    "headline": "Der magische Schlauch.",
+    "limited_time": "Nur für kurze Zeit",
+    "line_adventure": "Lassen Sie sich nicht ausbremsen.",
+    "line_protect": "Schützen Sie sich vor Reifenpannen.",
+    "min_order": "Ab {amount} Bestellwert.",
+    "price": "Preis",
+    "remaining": {
+      "few": "Nur noch {count} Bestellungen versandkostenfrei",
+      "many": "Nur noch {count} Bestellungen versandkostenfrei",
+      "one": "Nur noch {count} Bestellung versandkostenfrei",
+      "other": "Nur noch {count} Bestellungen versandkostenfrei",
+      "two": "Nur noch {count} Bestellungen versandkostenfrei",
+      "zero": "Nur noch {count} Bestellungen versandkostenfrei"
+    },
+    "see_product": "Produkt ansehen",
+    "timer_note": "Dieses Angebot schließt sich nach {seconds} Sekunden von selbst. Bewegen Sie die Maus darüber oder navigieren Sie mit der Tastatur hinein, um den Countdown anzuhalten.",
+    "until": "Bis zum {date}",
+    "with_code": "mit dem Code"
+  },
   "cgv": {
     "data_link": "Datenschutzerklärung",
     "data_p1": "Um eine Bestellung zu bearbeiten, brauchen wir Ihren Namen, Ihre E-Mail-Adresse, Ihre Telefonnummer und Ihre Lieferadresse. Diese Daten verarbeitet VITESSE ECO als Verantwortlicher, um den Vertrag zwischen uns zu erfüllen; sie werden weder verkauft noch vermietet.",

@@ -92,7 +92,7 @@ enforcement column is the part that matters: a rule nothing checks is a wish.
 ## 5. The shape of the code
 
 ```
-app/          32 pages · 8 components · 4 composables — everything client-facing
+app/          32 pages · 11 components · 4 composables — everything client-facing
 server/
   api/        43 routes, each declaring access + rate limit via defineRoute
   routes/     10 machine files: sitemap, robots, llms.txt, 4 feeds, catalog.csv, blog.xml

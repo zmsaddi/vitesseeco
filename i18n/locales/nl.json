@@ -244,6 +244,35 @@
     "undo_failed": "Dit artikel kon niet worden hersteld.",
     "withdrawn": "We hebben wat niet meer te koop is uit uw winkelmand gehaald: {names}."
   },
+  "campaign": {
+    "buy_now": "Nu kopen",
+    "close": "Aanbieding sluiten",
+    "code_copied": "Code gekopieerd",
+    "condition": "Geldig als uw winkelmand alleen Magic Inner Tubes bevat.",
+    "copy_code": "Code kopiëren",
+    "cta": "Ontdek de binnenband",
+    "eyebrow": "Nieuw",
+    "fits": "Fatbike",
+    "free_shipping": "Gratis verzending",
+    "headline": "De magische binnenband.",
+    "limited_time": "Tijdelijk",
+    "line_adventure": "Laat uw avontuur niet stoppen.",
+    "line_protect": "Bescherm uzelf tegen lekke banden.",
+    "min_order": "Vanaf {amount} aan aankopen.",
+    "price": "Prijs",
+    "remaining": {
+      "few": "Nog maar {count} gratis leveringen",
+      "many": "Nog maar {count} gratis leveringen",
+      "one": "Nog maar {count} gratis levering",
+      "other": "Nog maar {count} gratis leveringen",
+      "two": "Nog maar {count} gratis leveringen",
+      "zero": "Nog maar {count} gratis leveringen"
+    },
+    "see_product": "Bekijk het product",
+    "timer_note": "Deze aanbieding sluit vanzelf na {seconds} seconden. Beweeg erover met de muis of navigeer erdoor met het toetsenbord om het aftellen te stoppen.",
+    "until": "Tot {date}",
+    "with_code": "met de code"
+  },
   "cgv": {
     "data_link": "Privacybeleid",
     "data_p1": "Om een bestelling te verwerken hebben wij uw naam, uw e-mailadres, uw telefoonnummer en uw leveringsadres nodig. Die gegevens worden verwerkt door VITESSE ECO als verwerkingsverantwoordelijke, om de overeenkomst tussen ons uit te voeren, en worden niet verkocht of verhuurd.",
