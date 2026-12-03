@@ -31,9 +31,25 @@ export default defineType({
           { title: '🇩🇪 ألمانيا', value: 'DE' },
           { title: '🇳🇱 هولندا', value: 'NL' },
           { title: '🇪🇸 إسبانيا', value: 'ES' },
+          { title: '🇦🇹 النمسا', value: 'AT' },
         ],
       },
       validation: (Rule) => Rule.required().min(1).error('اختر منطقة واحدة على الأقل'),
+    },
+    {
+      name: 'shippingClass',
+      title: '📦 فئة الشحن',
+      type: 'string',
+      initialValue: 'bulky',
+      description:
+        'طرد صغير = تظهر هذه الطريقة فقط حين تكون كل منتجات السلة "طرداً صغيراً" (فئة الشحن في المنتج). كبير = الطرق العادية لكل سلة فيها منتج كبير واحد على الأقل. الاستلام من المحل يظهر للفئتين.',
+      options: {
+        list: [
+          { title: '🚲 كبير (الافتراضي)', value: 'bulky' },
+          { title: '📦 طرد صغير', value: 'parcel' },
+        ],
+        layout: 'radio',
+      },
     },
     {
       name: 'postalCodePrefixes',
@@ -87,7 +103,7 @@ export default defineType({
     select: { title: 'name.fr', price: 'price', active: 'isActive', provider: 'carrier.provider', zones: 'zones', prefixes: 'postalCodePrefixes' },
     prepare({ title, price, active, provider, zones, prefixes }) {
       const carriers: Record<string, string> = { colissimo: '📮', chronopost: '⚡', mondial_relay: '📍', dpd: '📦', dhl: '🟡', ups: '🟤', gls: '🔵', manual: '✋' }
-      const flags: Record<string, string> = { FR: '🇫🇷', BE: '🇧🇪', LU: '🇱🇺', DE: '🇩🇪', NL: '🇳🇱', ES: '🇪🇸' }
+      const flags: Record<string, string> = { FR: '🇫🇷', BE: '🇧🇪', LU: '🇱🇺', DE: '🇩🇪', NL: '🇳🇱', ES: '🇪🇸', AT: '🇦🇹' }
       const zoneStr = (zones || []).map((z: string) => flags[z] || z).join('')
       const prefixStr = prefixes?.length ? ` · 📮 ${prefixes.join(',')}xx` : ''
       return {

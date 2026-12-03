@@ -6,9 +6,10 @@
  * are pure — and a pure guard gets its refusals asserted here, not trusted
  * from a comment.
  */
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { isLoopbackUrl } from '../../shared/loopback-url.mjs'
-import { fixtureActivationProblems } from '../../server/catalog/fixture'
+import { createFixtureClient, fixtureActivationProblems } from '../../server/catalog/fixture'
+import { SELLING_TERMS_QUERY } from '../../server/catalog/queries'
 
 describe('isLoopbackUrl — the seed script and fixture rig target rule', () => {
   it('accepts localhost', () => {
@@ -86,5 +87,29 @@ describe('fixtureActivationProblems — the fixture catalogue contract', () => {
       DATABASE_URL: 'postgres://u:p@db.example.com/x',
     })
     expect(problems.length).toBe(4)
+  })
+})
+
+describe('the fixture catalogue answers in the shape the real queries project', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
+  })
+
+  it('carries each shipping method’s class into the selling terms the feeds read', async () => {
+    // The stand-in once copied the method fields by hand and dropped the class:
+    // the candidate feed gave bikes the parcel rate and a parcel product no
+    // shipping line at all, while the real GROQ projection was right.
+    vi.stubEnv('CANDIDATE_TEST_RIG', '1')
+    vi.stubEnv('NUXT_PUBLIC_SITE_URL', 'http://127.0.0.1:3000')
+    vi.stubEnv('DATABASE_URL', 'postgres://vitesse:vitesse@localhost:5544/vitesse_dev')
+    vi.stubEnv('VERCEL', '')
+    vi.stubEnv('VERCEL_ENV', '')
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const terms = (await createFixtureClient().fetch(SELLING_TERMS_QUERY)) as {
+      shipping: Array<{ code: string; shippingClass?: string }>
+    }
+    expect(terms.shipping.length).toBeGreaterThan(0)
+    for (const method of terms.shipping) expect(method.shippingClass, method.code).toMatch(/^(bulky|parcel)$/)
   })
 })

@@ -164,6 +164,19 @@ export default defineType({
       }),
     },
     {
+      name: 'shippingClass', title: '🚚 فئة الشحن', type: 'string', group: 'main',
+      initialValue: 'bulky',
+      description:
+        'طرد صغير = يُشحن بالبريد بسعر ثابت لكل بلد (مثل الأنبوب الداخلي). يُعرض سعر الطرد فقط حين تكون كل منتجات السلة طروداً صغيرة؛ دراجة واحدة في السلة تعيدها إلى طرق الشحن العادية.',
+      options: {
+        list: [
+          { title: '🚲 كبير — طرق الشحن العادية (الافتراضي)', value: 'bulky' },
+          { title: '📦 طرد صغير — بريد بسعر ثابت', value: 'parcel' },
+        ],
+        layout: 'radio',
+      },
+    },
+    {
       name: 'color', title: '🎨 اللون', type: 'localizedString', group: 'main',
       description: 'مثال: Noir / Black / Negro / Zwart / Schwarz / أسود',
     },
@@ -190,6 +203,11 @@ export default defineType({
     { name: 'isFeatured', title: '⭐ مميز', type: 'boolean', initialValue: false, group: 'main' },
 
     // ══════ TAB 2: الصور ══════
+    {
+      name: 'campaignImage', title: '🎯 صورة الحملة — لكل لغة', type: 'localizedImage', group: 'media',
+      description:
+        'صورة فيها كتابة (شعار الحملة) بنسخة لكل لغة. تظهر أولاً في معرض صفحة المنتج بلغتها فقط. لا تُرسل إلى Google Merchant ولا تظهر في بطاقات القوائم، فتبقى الصورة الرئيسية نظيفة بلا نص.',
+    },
     {
       name: 'images', title: 'صور المنتج', type: 'array', group: 'media',
       of: [{

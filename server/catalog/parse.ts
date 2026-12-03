@@ -13,6 +13,7 @@
 import { z } from 'zod'
 import { DEFAULT_LOCALE, type LocaleCode } from '../../shared/locales'
 import { fromEuros, type Cents } from '../../shared/money'
+import { toShippingClass } from '../../shared/shippingClass'
 import {
   marketPrice,
   type MarketDefinition,
@@ -75,6 +76,7 @@ const rawProductSchema = z.object({
   compareAtPrice: z.number().nonnegative().nullable().optional(),
   pricesByCountry,
   productType: z.string().nullable().optional(),
+  shippingClass: z.string().nullable().optional(),
   color: localized,
   colorHex: z.string().nullable().optional(),
   modelFamily: z.string().nullable().optional(),
@@ -93,6 +95,8 @@ const rawProductSchema = z.object({
 })
 
 const rawProductDetailSchema = rawProductSchema.extend({
+  // One picture per language; absent languages are simply missing keys.
+  campaignImage: z.record(z.string(), imageSchema.optional()).nullable().optional(),
   sku: z.string().nullable().optional(),
   gtin: z.string().nullable().optional(),
   gtinAssembled: z.string().nullable().optional(),
@@ -345,6 +349,7 @@ export function parseProductSummary(document: unknown, context: ParseContext): P
     price,
     compareAtPrice,
     productType: toProductType(raw.productType),
+    shippingClass: toShippingClass(raw.shippingClass),
     brand: raw.brand && brandName ? { slug: raw.brand.slug, name: brandName } : null,
     category: raw.category && categoryName ? { slug: raw.category.slug, name: categoryName } : null,
     color: translate(raw.color, context.locale),
@@ -407,6 +412,9 @@ export function parseProductDetail(
       .map((image) => toImage(image, summary.name))
       .filter((image): image is ProductImage => image !== null),
     videoUrl: raw.videoUrl ?? null,
+    // This language's picture or none: a campaign image carries words, and
+    // falling back to French would put French text on the Dutch page.
+    campaignImage: toImage(raw.campaignImage?.[context.locale] ?? null, summary.name),
     seo: {
       title: translate(raw.seo?.title, context.locale),
       description: translate(raw.seo?.description, context.locale),
@@ -566,6 +574,7 @@ const rawShippingSchema = z.object({
   estimatedDays: z.string().nullable().optional(),
   zones: z.array(z.string()).nullable().optional(),
   postalCodePrefixes: z.array(z.string()).nullable().optional(),
+  shippingClass: z.string().nullable().optional(),
   sortOrder: z.number().nullable().optional(),
 })
 
@@ -590,19 +599,23 @@ export function parseShippingMethod(document: unknown, locale: LocaleCode): Ship
     postalPrefixes: (raw.postalCodePrefixes ?? []).map((prefix) =>
       prefix.replace(/\s/g, '').toUpperCase()
     ),
+    shippingClass: toShippingClass(raw.shippingClass),
     sortOrder: raw.sortOrder ?? 0,
   }
 }
 
 const rawPromoSchema = z.object({
   code: z.string().min(1),
-  discountType: z.enum(['percentage', 'fixed']),
-  discountValue: z.number().positive(),
+  discountType: z.enum(['percentage', 'fixed', 'free_shipping']),
+  // Free shipping carries no amount: what it is worth is whatever delivery
+  // would have cost, which only the basket knows.
+  discountValue: z.number().nonnegative().nullable().optional(),
   minOrderAmount: z.number().nonnegative().nullable().optional(),
   maxUses: z.number().int().positive().nullable().optional(),
   validFrom: z.string().nullable().optional(),
   validUntil: z.string().nullable().optional(),
   isActive: z.boolean().nullable().optional(),
+  applicableProductIds: z.array(z.string()).nullable().optional(),
 })
 
 export function parsePromo(document: unknown): PromoDefinition | null {
@@ -613,9 +626,15 @@ export function parsePromo(document: unknown): PromoDefinition | null {
   }
   const raw = parsed.data
 
+  if (raw.discountType !== 'free_shipping' && !(typeof raw.discountValue === 'number' && raw.discountValue > 0)) {
+    console.warn(`[catalog] promo ${raw.code} declares no discount value — ignoring`)
+    return null
+  }
+  const amount = raw.discountValue ?? 0
+
   // A percentage above 100 would make the basket negative. The order total is
   // clamped anyway, but a nonsensical definition should never get that far.
-  if (raw.discountType === 'percentage' && raw.discountValue > 100) {
+  if (raw.discountType === 'percentage' && amount > 100) {
     console.warn(`[catalog] promo ${raw.code} declares ${raw.discountValue}% — ignoring`)
     return null
   }
@@ -623,11 +642,14 @@ export function parsePromo(document: unknown): PromoDefinition | null {
   return {
     code: raw.code.trim().toUpperCase(),
     discountType: raw.discountType,
-    value: raw.discountType === 'fixed' ? fromEuros(raw.discountValue) : raw.discountValue,
+    value: raw.discountType === 'fixed' ? fromEuros(amount) : raw.discountType === 'percentage' ? amount : 0,
     minOrderValue: raw.minOrderAmount == null ? null : fromEuros(raw.minOrderAmount),
     maxUses: raw.maxUses ?? null,
     validFrom: raw.validFrom ? new Date(raw.validFrom) : null,
     validUntil: raw.validUntil ? new Date(raw.validUntil) : null,
     isActive: raw.isActive ?? false,
+    // A product reference may point at a draft id; the published id is what a
+    // basket carries.
+    applicableProductIds: [...new Set((raw.applicableProductIds ?? []).map((id) => id.replace(/^drafts./, '')))],
   }
 }

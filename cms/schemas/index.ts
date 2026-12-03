@@ -17,12 +17,14 @@ import article from './article'
 import landingPage from './landingPage'
 import localizedString from './localizedString'
 import localizedText from './localizedText'
+import localizedImage from './localizedImage'
 import seoFields from './seoFields'
 
 export const schemaTypes = [
   // Object types (must be first)
   localizedString,
   localizedText,
+  localizedImage,
   seoFields,
 
   // Documents

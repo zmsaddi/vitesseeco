@@ -10,6 +10,7 @@
 import type { Cents } from '../../shared/money'
 import type { LocaleCode } from '../../shared/locales'
 import type { MarketDefinition } from '../../shared/markets'
+import type { ShippingClass } from '../../shared/shippingClass'
 
 export type ProductType = 'bike' | 'spare_part' | 'accessory' | 'kids_car' | 'other'
 
@@ -32,6 +33,8 @@ export interface ProductSummary {
   /** Only present when it is genuinely higher than `price`. */
   compareAtPrice: Cents | null
   productType: ProductType
+  /** Which delivery methods it may be offered. See shared/shippingClass.ts. */
+  shippingClass: ShippingClass
   brand: { slug: string; name: string } | null
   category: { slug: string; name: string } | null
   color: string | null
@@ -93,6 +96,13 @@ export interface ProductDetail extends ProductSummary {
   highlights: string[]
   specifications: ProductSpecifications
   images: ProductImage[]
+  /**
+   * A campaign visual in the page's language, shown first in the gallery only.
+   * Kept out of `images` on purpose: the Merchant feed, the listing cards and
+   * the structured data keep the clean product photo, because Google treats
+   * text over a product image as a promotional overlay.
+   */
+  campaignImage: ProductImage | null
   videoUrl: string | null
   seo: { title: string | null; description: string | null }
   /** Other colours of the same model. Empty when the product has no family. */
@@ -153,19 +163,26 @@ export interface ShippingMethod {
    * This is how own-fleet delivery is scoped to Poitiers and the Benelux.
    */
   postalPrefixes: string[]
+  /** Offered only to baskets of this class; pickup ignores it. */
+  shippingClass: ShippingClass
   sortOrder: number
 }
 
 export interface PromoDefinition {
   code: string
-  discountType: 'percentage' | 'fixed'
-  /** Percent (1-100) for `percentage`, cents for `fixed`. */
+  discountType: 'percentage' | 'fixed' | 'free_shipping'
+  /** Percent (1-100) for `percentage`, cents for `fixed`, 0 for `free_shipping`. */
   value: number
   minOrderValue: Cents | null
   maxUses: number | null
   validFrom: Date | null
   validUntil: Date | null
   isActive: boolean
+  /**
+   * Products the code is restricted to; empty means every product. Read today
+   * for free shipping only, which applies when EVERY basket line is listed.
+   */
+  applicableProductIds: string[]
 }
 
 export interface ProductQuery {

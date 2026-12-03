@@ -22,6 +22,8 @@ import {
   type TransactionRunner,
 } from '../db/client'
 import { AppError, ERROR_CODES } from '../../shared/errors'
+import { add } from '../../shared/money'
+import { DEFAULT_SHIPPING_CLASS } from '../../shared/shippingClass'
 import { generateOrderNumber } from '../security/crypto'
 import type { OrderStatus } from '../../shared/schemas'
 import type { AddressInput } from '../../shared/schemas'
@@ -134,6 +136,10 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlacedOrder> {
   assertMethodAllowed(input.paymentMethod, {
     country: input.shipping.country,
     shippingCode: input.shipping.methodCode,
+    // The class of the method the catalogue resolved, not of anything the
+    // browser said. A missing method is judged as a parcel — the stricter
+    // reading, which only ever withholds cash on delivery.
+    shippingClass: breakdown.shippingMethod?.shippingClass ?? 'parcel',
     total: breakdown.total,
   })
 
@@ -228,7 +234,8 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlacedOrder> {
           code: breakdown.promo.code,
           orderId,
           customerId: input.customer?.id ?? null,
-          discount: breakdown.discount,
+          // A free-shipping use is worth the delivery it waived, not nothing.
+          discount: add(breakdown.discount, breakdown.shippingWaived),
           maxUses: promoDefinition.maxUses,
         })
       }
@@ -302,9 +309,15 @@ async function findByIdempotencyKey(key: string, read?: SqlExecutor): Promise<Pl
       subtotal: row.subtotalCents as never,
       discount: row.discountCents as never,
       shipping: row.shippingCents as never,
+      // Not stored on the order: it only sizes the promotion's redemption row,
+      // which the original request already wrote. A replay writes none.
+      shippingWaived: 0 as never,
       total: row.totalCents as never,
       promo: row.promoCode ? { code: row.promoCode, applied: true } : null,
-      shippingMethod: { code: row.shippingMethodCode, name: row.shippingMethodCode },
+      // The class is not stored on the order either. A replay re-checks nothing
+      // — the payment rule was judged when the order was first placed — so
+      // the default stands in, as the code stands in for the name.
+      shippingMethod: { code: row.shippingMethodCode, name: row.shippingMethodCode, shippingClass: DEFAULT_SHIPPING_CLASS },
       // Read back rather than recomputed: a replay of a week-old request must
       // return the order as it was agreed, not as it would be priced today.
       market: {
