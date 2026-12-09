@@ -135,6 +135,43 @@ describe.skipIf(!hasDatabase)('stock through authorized', () => {
     expect(await onHand()).toBe(10)
   })
 
+  /** Lapse an order's hold deterministically, without waiting on the clock. */
+  async function lapseHold(orderId: string) {
+    await testDb().execute(
+      sql`UPDATE stock_reservations SET expires_at = now() - interval '1 hour' WHERE order_id = ${orderId}`
+    )
+  }
+
+  it('a lapsed hold whose units are gone reports short, never throws, and the order is still authorized', async () => {
+    const { orderId, orderNumber } = await orderHolding(2)
+    await lapseHold(orderId)
+    // Another checkout takes what the lapsed hold had protected: 9 of 10 held, 1 free, 2 needed.
+    const otherId = await seedOrder({ status: 'awaiting_payment' })
+    await inTransaction((tx) => reserveStock(tx, otherId, [{ productId: BIKE, quantity: 9 }]))
+
+    const result = await markOrderAuthorized(orderNumber, { window: 'card', ...runInTest })
+
+    expect(result).toEqual({ changed: true, from: 'awaiting_payment', hold: 'short' })
+    expect(await statusOf(orderNumber)).toBe('authorized')
+    expect(await onHand()).toBe(10)
+  })
+
+  it('a lapsed hold whose units are still free is retaken for the card window', async () => {
+    const { orderId, orderNumber } = await orderHolding(2)
+    await lapseHold(orderId)
+
+    const result = await markOrderAuthorized(orderNumber, { window: 'card', ...runInTest })
+
+    expect(result).toEqual({ changed: true, from: 'awaiting_payment', hold: 'retaken' })
+    expect(await statusOf(orderNumber)).toBe('authorized')
+    expect(await onHand()).toBe(10)
+    const live = (await reservations(orderId)).filter(
+      (r) => r.settled_at === null && new Date(r.expires_at).getTime() > Date.now()
+    )
+    expect(live.length).toBeGreaterThan(0)
+    for (const r of live) expect(new Date(r.expires_at).getTime()).toBeGreaterThan(Date.now() + 6 * DAY_MS)
+  })
+
   it('authorizing an order that is already authorized or paid changes nothing', async () => {
     const { orderId, orderNumber } = await orderHolding(2)
     await markOrderAuthorized(orderNumber, { window: 'card', ...runInTest })
