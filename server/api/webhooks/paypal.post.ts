@@ -148,7 +148,9 @@ async function handlePaypalEvent(eventType: string | undefined, rawBody: string)
       // the id and move the order, as the approve route would have.
       // markOrderAuthorized only moves an order still awaiting payment.
       await recordPayPalAuthorization(created.orderNumber, created.authorizationId)
-      await markOrderAuthorized(created.orderNumber, { window: 'paypal' })
+      const moved = await markOrderAuthorized(created.orderNumber, { window: 'paypal' })
+      // Only the call that moved it alerts: the capture route may have already.
+      if (moved.changed) await notifyOrder(created.orderNumber, 'held')
     })
     return
   }

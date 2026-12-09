@@ -25,6 +25,7 @@ import { orders } from '../../db/schema'
 import { authorizePayPalOrder, voidAuthorization } from '../../payments/paypal'
 import { markOrderAuthorized, recordPayPalAuthorization, noteOnOrder } from '../../services/orders'
 import { audit } from '../../services/audit'
+import { notifyOrder } from '../../services/notify'
 import { orderNumberSchema } from '../../../shared/schemas'
 import { toDecimalString } from '../../../shared/money'
 import { AppError, ERROR_CODES } from '../../../shared/errors'
@@ -165,6 +166,9 @@ export default defineRoute({
       resourceId: body.orderNumber,
       metadata: { paypalOrderId: order.paypalOrderId, authorizationId: authorized.authorizationId },
     })
+
+    // Held: tell the owner to confirm (capture) or cancel (release) in time.
+    await notifyOrder(body.orderNumber, 'held')
 
     return { state: 'authorized' as const }
   },

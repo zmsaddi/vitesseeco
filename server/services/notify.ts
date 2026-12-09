@@ -30,6 +30,7 @@ import { db } from '../db/client'
 import { orderItems, orders } from '../db/schema'
 import { audit } from './audit'
 import { noteOnOrder, OVERSOLD_NOTE } from './orders'
+import { AUTH_HOLD_TTL_CARD_MS, AUTH_HOLD_TTL_PAYPAL_MS } from './stock'
 import { firstTime } from './webhookClaims'
 import { cents, format } from '../../shared/money'
 import { ORGANISATION, SITE_URL } from '../../shared/organisation'
@@ -46,6 +47,9 @@ export interface OwnerMessage {
   lines: string[]
   link: string
 }
+
+/** `held`: the money is authorized at the provider, not yet captured. */
+export type OrderEvent = 'placed' | 'paid' | 'held'
 
 const ADMIN_ORDERS = `${SITE_URL}/admin/commandes`
 
@@ -178,7 +182,7 @@ export async function notifyOwner(message: OwnerMessage): Promise<void> {
 }
 
 /** Look the order up and send it; for call sites that must not await a throw. */
-export async function notifyOrder(orderNumber: string, event: 'placed' | 'paid'): Promise<void> {
+export async function notifyOrder(orderNumber: string, event: OrderEvent): Promise<void> {
   try {
     const message = await orderMessage(orderNumber, event)
     if (message) await notifyOwner(message)
@@ -193,7 +197,7 @@ export async function notifyOrder(orderNumber: string, event: 'placed' | 'paid')
  * A shop order, read back from the database — the order as stored, not as the
  * request described it.
  */
-export async function orderMessage(orderNumber: string, event: 'placed' | 'paid'): Promise<OwnerMessage | null> {
+export async function orderMessage(orderNumber: string, event: OrderEvent): Promise<OwnerMessage | null> {
   const [order] = await db()
     .select({
       id: orders.id,
@@ -227,6 +231,28 @@ export async function orderMessage(orderNumber: string, event: 'placed' | 'paid'
   const destination = town(order.shippingAddress as { postalCode?: string; city?: string; country?: string } | null)
   const payment = PAYMENT_LABELS[order.paymentMethod] ?? ltr(order.paymentMethod)
 
+  const lines = [
+    ...items.map((item) => `• ${item.quantity} × ${item.name}${item.color ? ` (${item.color})` : ''}`),
+    '',
+    destination ? `التسليم: ${destination}` : `التسليم: ${ltr(order.shippingMethodCode)}`,
+    `الدفع: ${payment}`,
+    `الوقت: ${parisTime(order.createdAt)}`,
+  ]
+
+  if (event === 'held') {
+    // Only stripe and paypal orders are ever held; anything else falls back to
+    // the card window rather than failing an alert.
+    const ttl = order.paymentMethod === 'paypal' ? AUTH_HOLD_TTL_PAYPAL_MS : AUTH_HOLD_TTL_CARD_MS
+    const days = ltr(String(Math.round(ttl / 86_400_000)))
+    return {
+      ping: `🔒 طلب جديد محجوز — ${payment} (أكّد خلال ${days} أيام)`,
+      pingLink: ADMIN_ORDERS,
+      title: `🔒 طلب محجوز ${order.orderNumber} — ${money(order.totalCents)}`,
+      lines: [...lines, '', `أكّد الطلب خلال ${days} أيام لتحصيل المبلغ، أو ألغِه لتحرير الحجز.`],
+      link: `${ADMIN_ORDERS}/${order.orderNumber}`,
+    }
+  }
+
   return {
     ping: [
       event === 'paid' ? `💶 طلب مدفوع جديد — ${payment}` : `🛒 طلب جديد — ${payment} (لم يُدفع بعد)`,
@@ -237,14 +263,7 @@ export async function orderMessage(orderNumber: string, event: 'placed' | 'paid'
       event === 'paid'
         ? `💶 طلب مدفوع ${order.orderNumber} — ${money(order.totalCents)}`
         : `🛒 طلب جديد ${order.orderNumber} — ${money(order.totalCents)} (لم يُدفع بعد)`,
-    lines: [
-      ...items.map((item) => `• ${item.quantity} × ${item.name}${item.color ? ` (${item.color})` : ''}`),
-      '',
-      destination ? `التسليم: ${destination}` : `التسليم: ${ltr(order.shippingMethodCode)}`,
-      `الدفع: ${payment}`,
-      `الوقت: ${parisTime(order.createdAt)}`,
-      ...(warning ? ['', warning] : []),
-    ],
+    lines: [...lines, ...(warning ? ['', warning] : [])],
     link: `${ADMIN_ORDERS}/${order.orderNumber}`,
   }
 }

@@ -198,12 +198,14 @@ async function applyHeldOutcome(
   orderNumber: string
 ): Promise<void> {
   switch (outcome) {
-    case 'authorized':
+    case 'authorized': {
       // Funds are held at Stripe (requires_capture). Move the order to
       // authorized and stretch its stock hold to the card window (7 days).
-      // State and stock only; the capture, and the notification, come later.
-      await markOrderAuthorized(orderNumber, { window: 'card' })
+      // The owner is told it is held; the capture, and the paid notification, come later.
+      const moved = await markOrderAuthorized(orderNumber, { window: 'card' })
+      if (moved.changed) await notifyOrder(orderNumber, 'held')
       break
+    }
 
     case 'paid': {
       // A manual capture completed. `confirmAndCapture` expects `authorized`,
