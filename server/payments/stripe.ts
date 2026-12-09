@@ -258,18 +258,37 @@ export function verifyWebhook(rawBody: string, signature: string | undefined): S
 /**
  * Events we act on.
  *
- * `checkout.session.completed` does NOT mean the money arrived. iDEAL and
- * Bancontact are delayed-notification methods: the session completes, and the
- * funds settle afterwards. Treating completion as payment would ship a bike
- * against a transfer that later fails — so a session whose payment_status is
- * still `unpaid` waits for `async_payment_succeeded`, and
- * `async_payment_failed` cancels the order and gives the stock back.
+ * TWO lifecycles arrive here, and they are kept apart by which object the event
+ * carries:
+ *
+ *  - The Checkout Session events. `checkout.session.completed` does NOT mean the
+ *    money arrived. iDEAL and Bancontact are delayed-notification methods: the
+ *    session completes, and the funds settle afterwards. Treating completion as
+ *    payment would ship a bike against a transfer that later fails — so a
+ *    session whose payment_status is still `unpaid` waits for
+ *    `async_payment_succeeded`, and `async_payment_failed` cancels the order and
+ *    gives the stock back.
+ *
+ *  - The PaymentIntent events of the manual-capture (authorize-then-capture)
+ *    flow. A session created with `capture_method: 'manual'` authorizes the card
+ *    without charging it: the session still completes `unpaid` (so the rule
+ *    above keeps it `pending`, a no-op), and the real signals are on the
+ *    PaymentIntent — `amount_capturable_updated` when the funds are held
+ *    (`requires_capture`), `succeeded` when a capture takes them, `canceled`
+ *    when the authorization is voided or the card network auto-voids it (~7
+ *    days). `amount_capturable_updated` fires only for manual capture, which is
+ *    what makes it an unambiguous "authorized" signal: an automatic payment
+ *    never leaves funds merely capturable. (Stripe docs: "Place a hold on a
+ *    payment method" / capture-later.)
  */
 export const HANDLED_EVENTS = [
   'checkout.session.completed',
   'checkout.session.async_payment_succeeded',
   'checkout.session.async_payment_failed',
   'checkout.session.expired',
+  'payment_intent.amount_capturable_updated',
+  'payment_intent.succeeded',
+  'payment_intent.canceled',
 ] as const
 
 export type HandledEvent = (typeof HANDLED_EVENTS)[number]
@@ -281,19 +300,53 @@ export function isHandled(type: string): type is HandledEvent {
 /** What a session event means for the order. */
 export type PaymentOutcome = 'paid' | 'pending' | 'failed' | 'expired'
 
-export function outcomeFor(event: Stripe.Event): { outcome: PaymentOutcome; sessionId: string } | null {
+/**
+ * A handled event, resolved to an outcome AND where the handler finds the order
+ * it applies to:
+ *
+ *  - `session` — today's flow. The order is looked up by its attached Stripe
+ *    Checkout Session.
+ *  - `order` — the manual-capture flow. The PaymentIntent carries the
+ *    orderNumber we set in `payment_intent_data.metadata` at session creation,
+ *    so the order is named outright.
+ */
+export type ResolvedOutcome =
+  | { outcome: PaymentOutcome; ref: { kind: 'session'; sessionId: string } }
+  | { outcome: 'authorized' | 'paid' | 'cancelled'; ref: { kind: 'order'; orderNumber: string } }
+
+export function outcomeFor(event: Stripe.Event): ResolvedOutcome | null {
   if (!isHandled(event.type)) return null
-  const session = event.data.object as Stripe.Checkout.Session
 
   switch (event.type) {
-    case 'checkout.session.completed':
-      // Paid outright (card, wallet) versus awaiting settlement (iDEAL, SEPA).
-      return { outcome: session.payment_status === 'paid' ? 'paid' : 'pending', sessionId: session.id }
+    case 'checkout.session.completed': {
+      const session = event.data.object as Stripe.Checkout.Session
+      // Paid outright (card, wallet) versus awaiting settlement (iDEAL, SEPA) —
+      // and a manual-capture session completes `unpaid`, so it lands in
+      // `pending` here and the authorize is driven by the PaymentIntent instead.
+      return { outcome: session.payment_status === 'paid' ? 'paid' : 'pending', ref: { kind: 'session', sessionId: session.id } }
+    }
     case 'checkout.session.async_payment_succeeded':
-      return { outcome: 'paid', sessionId: session.id }
+      return { outcome: 'paid', ref: { kind: 'session', sessionId: (event.data.object as Stripe.Checkout.Session).id } }
     case 'checkout.session.async_payment_failed':
-      return { outcome: 'failed', sessionId: session.id }
+      return { outcome: 'failed', ref: { kind: 'session', sessionId: (event.data.object as Stripe.Checkout.Session).id } }
     case 'checkout.session.expired':
-      return { outcome: 'expired', sessionId: session.id }
+      return { outcome: 'expired', ref: { kind: 'session', sessionId: (event.data.object as Stripe.Checkout.Session).id } }
+
+    case 'payment_intent.amount_capturable_updated':
+    case 'payment_intent.succeeded':
+    case 'payment_intent.canceled': {
+      const intent = event.data.object as Stripe.PaymentIntent
+      // No orderNumber means this PaymentIntent is not one of ours to move — an
+      // automatic payment, or a PI opened outside this flow. Nothing to do.
+      const orderNumber = intent.metadata?.orderNumber
+      if (!orderNumber) return null
+      const outcome =
+        event.type === 'payment_intent.amount_capturable_updated'
+          ? 'authorized'
+          : event.type === 'payment_intent.succeeded'
+            ? 'paid'
+            : 'cancelled'
+      return { outcome, ref: { kind: 'order', orderNumber } }
+    }
   }
 }

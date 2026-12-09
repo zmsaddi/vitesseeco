@@ -22,8 +22,14 @@ import { sql } from 'drizzle-orm'
 import { db } from '../../db/client'
 import { webhookEvents } from '../../db/schema'
 import { claimWebhookEvent, firstTime } from '../../services/webhookClaims'
-import { outcomeFor, verifyWebhook } from '../../payments/stripe'
-import { findOrderByStripeSession, transitionOrder } from '../../services/orders'
+import { outcomeFor, verifyWebhook, type ResolvedOutcome } from '../../payments/stripe'
+import {
+  confirmAndCapture,
+  findOrderByStripeSession,
+  markOrderAuthorized,
+  releaseAuthorizedHold,
+  transitionOrder,
+} from '../../services/orders'
 import { linkSaleMessage, notifyOrder, notifyOwner, reportPaymentOnClosedOrder } from '../../services/notify'
 import { stripe } from '../../payments/stripe'
 import { AppError, toAppError } from '../../../shared/errors'
@@ -71,7 +77,7 @@ export default defineEventHandler(async (event) => {
   const recordId = claim.id
 
   try {
-    await handle(stripeEvent)
+    await applyStripeEvent(stripeEvent)
     await db()
       .update(webhookEvents)
       .set({ status: 'processed', processedAt: new Date() })
@@ -95,11 +101,27 @@ export default defineEventHandler(async (event) => {
   }
 })
 
-async function handle(stripeEvent: import('stripe').Stripe.Event): Promise<void> {
+/**
+ * Apply a verified Stripe event to the order it concerns.
+ *
+ * Exported so the integration suite can drive the mapping directly, without
+ * HTTP or a signature. The route above wraps it with claim-once idempotency;
+ * every transition it calls is ALSO guarded by `expectFrom`, so a redelivery or
+ * a race is a no-op even when this is called bare.
+ */
+export async function applyStripeEvent(stripeEvent: import('stripe').Stripe.Event): Promise<void> {
   const resolved = outcomeFor(stripeEvent)
   if (!resolved) return
 
-  const order = await findOrderByStripeSession(resolved.sessionId)
+  // The manual-capture lifecycle: the PaymentIntent names its order outright.
+  if (resolvedByOrder(resolved)) {
+    await applyHeldOutcome(stripeEvent, resolved.outcome, resolved.ref.orderNumber)
+    return
+  }
+
+  // The Checkout Session lifecycle, unchanged.
+  const sessionId = resolved.ref.sessionId
+  const order = await findOrderByStripeSession(sessionId)
   if (!order) {
     const session = stripeEvent.data.object as import('stripe').Stripe.Checkout.Session
     if (session.payment_link && resolved.outcome === 'paid') {
@@ -118,7 +140,7 @@ async function handle(stripeEvent: import('stripe').Stripe.Event): Promise<void>
     }
     // Not ours, or the session was never attached. Nothing to do, and nothing
     // worth failing the delivery over.
-    console.warn(`[webhook] no order for session ${resolved.sessionId}`)
+    console.warn(`[webhook] no order for session ${sessionId}`)
     return
   }
 
@@ -139,7 +161,7 @@ async function handle(stripeEvent: import('stripe').Stripe.Event): Promise<void>
         await reportPaymentOnClosedOrder({
           orderNumber: order.orderNumber,
           provider: 'stripe',
-          reference: resolved.sessionId,
+          reference: sessionId,
           status: moved.from,
         })
       }
@@ -160,6 +182,73 @@ async function handle(stripeEvent: import('stripe').Stripe.Event): Promise<void>
       // async event's paid flip).
       break
   }
+}
+
+/**
+ * The manual-capture (authorize-then-capture) lifecycle, driven by the
+ * PaymentIntent. Every branch is forward-only and idempotent through the
+ * `expectFrom` guard in the order service: a branch that does not apply to the
+ * order's current status is a no-op, so this never disturbs the automatic,
+ * instalment or delayed-settlement flows — those never reach the `authorized`
+ * state these transitions expect.
+ */
+async function applyHeldOutcome(
+  stripeEvent: import('stripe').Stripe.Event,
+  outcome: 'authorized' | 'paid' | 'cancelled',
+  orderNumber: string
+): Promise<void> {
+  switch (outcome) {
+    case 'authorized':
+      // Funds are held at Stripe (requires_capture). Move the order to
+      // authorized and stretch its stock hold to the card window (7 days).
+      // State and stock only; the capture, and the notification, come later.
+      await markOrderAuthorized(orderNumber, { window: 'card' })
+      break
+
+    case 'paid': {
+      // A manual capture completed. `confirmAndCapture` expects `authorized`,
+      // so it is a no-op for an order that was never held — an automatic
+      // payment's paid is already handled by checkout.session.completed and
+      // must not be doubled here.
+      const moved = await confirmAndCapture(orderNumber)
+      if (moved.changed) {
+        await notifyOrder(orderNumber, 'paid')
+      } else if (moved.from === 'cancelled') {
+        // A capture that landed on an order voided in between — money the owner
+        // must refund or honour. The PaymentIntent id is how it is chased.
+        await reportPaymentOnClosedOrder({
+          orderNumber,
+          provider: 'stripe',
+          reference: paymentIntentId(stripeEvent),
+          status: moved.from,
+        })
+      }
+      break
+    }
+
+    case 'cancelled':
+      // The authorization was voided, or the card network auto-voided it (~7
+      // days). Release the hold. `releaseAuthorizedHold` expects `authorized`,
+      // so any other status is a no-op.
+      await releaseAuthorizedHold(orderNumber)
+      break
+  }
+}
+
+/**
+ * Narrow a resolved outcome to the order-ref variant.
+ *
+ * A hand-written guard rather than an inline `ref.kind` check: TypeScript does
+ * not narrow the parent union from a nested discriminant, so this is what lets
+ * `outcome` be read as the held lifecycle's narrower set.
+ */
+function resolvedByOrder(resolved: ResolvedOutcome): resolved is Extract<ResolvedOutcome, { ref: { kind: 'order' } }> {
+  return resolved.ref.kind === 'order'
+}
+
+/** The PaymentIntent id of a PI event — the reference a capture is chased by. */
+function paymentIntentId(stripeEvent: import('stripe').Stripe.Event): string {
+  return (stripeEvent.data.object as import('stripe').Stripe.PaymentIntent).id
 }
 
 export { AppError }
