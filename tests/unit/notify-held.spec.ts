@@ -28,7 +28,8 @@ vi.mock('../../server/db/client', () => {
   return { db: () => ({ select: () => chain() }) }
 })
 
-const { orderMessage } = await import('../../server/services/notify')
+const { orderMessage, ltr } = await import('../../server/services/notify')
+const { cents, format } = await import('../../shared/money')
 
 const baseOrder = {
   id: 'o-1',
@@ -77,6 +78,13 @@ describe('orderMessage — held', () => {
     expect(message!.lines.at(-1)).toContain('3')
   })
 
+  it('falls back to the card window (7 days) for a method that is neither stripe nor paypal', async () => {
+    fake.order = { ...baseOrder, paymentMethod: 'cod' }
+    const message = await orderMessage('VE-1001', 'held')
+    expect(message!.lines.at(-1)).toContain('7')
+    expect(message!.lines.at(-1)).not.toContain('3')
+  })
+
   it('points at the order and carries the approved pointer fields', async () => {
     const message = await orderMessage('VE-1001', 'held')
     expect(message!.link).toBe('https://vitesse-eco.fr/admin/commandes/VE-1001')
@@ -84,7 +92,7 @@ describe('orderMessage — held', () => {
     const lines = message!.lines.join('\n')
     expect(lines).toContain('1 × Vélo V8 (Noir)')
     expect(lines).toContain('86000 Poitiers FR')
-    expect(message!.title).toContain('1')
+    expect(message!.title).toContain(ltr(format(cents(125_000), 'fr-FR')))
   })
 
   it('carries no customer name, email, phone or street', async () => {

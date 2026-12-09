@@ -159,6 +159,11 @@ export default defineRoute({
       ).catch((error: unknown) => console.error(`[paypal] ${body.orderNumber}: could not note the authorized oversell`, error))
     }
 
+    // Held: tell the owner to confirm (capture) or cancel (release) in time.
+    // First, and before audit: notifyOrder cannot throw, audit can, and a 5xx
+    // after the move would leave the webhook safety net with changed=false.
+    await notifyOrder(body.orderNumber, 'held')
+
     await audit({
       action: 'order.paypal_authorized',
       actorType: 'system',
@@ -166,9 +171,6 @@ export default defineRoute({
       resourceId: body.orderNumber,
       metadata: { paypalOrderId: order.paypalOrderId, authorizationId: authorized.authorizationId },
     })
-
-    // Held: tell the owner to confirm (capture) or cancel (release) in time.
-    await notifyOrder(body.orderNumber, 'held')
 
     return { state: 'authorized' as const }
   },
