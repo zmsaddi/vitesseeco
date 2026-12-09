@@ -80,7 +80,13 @@ function markdownFiles(target, out = []) {
   }
   for (const name of readdirSync(full)) {
     if (name === 'node_modules' || name.startsWith('.')) continue
-    markdownFiles(join(target, name), out)
+    const child = join(target, name)
+    // Agent-tooling scratch (superpowers plans/specs) lands under docs/superpowers
+    // but is process output, not curated documentation — skip it the way
+    // node_modules is skipped, so a plan's aspirational file paths never fail the
+    // gate and no superpowers run can poison it. It is gitignored for the same reason.
+    if (child === join('docs', 'superpowers')) continue
+    markdownFiles(child, out)
   }
   return out
 }

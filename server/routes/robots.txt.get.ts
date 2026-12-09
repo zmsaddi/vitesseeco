@@ -1,9 +1,11 @@
 /**
  * robots.txt
  *
- * AI answer engines are welcomed by name rather than left to the default rule.
- * A shop that wants to be recommended when someone asks an assistant for an
- * electric bike has to be readable by the assistants doing the recommending.
+ * Every AI crawler is welcomed by name rather than left to the default rule —
+ * the answer engines that fetch a page to recommend it and the broader AI
+ * crawlers alike (see AI_AGENTS below). A shop that wants to be found and
+ * recommended when someone asks an assistant for an electric bike has to be
+ * readable by the assistants doing the recommending.
  *
  * Private paths are excluded from everyone — they are already behind
  * authentication, so this only keeps them out of indexes. Each is emitted BOTH
@@ -91,9 +93,12 @@ export default defineEventHandler((event) => {
 
   const lines: string[] = []
 
-  // A named group REPLACES the wildcard group for that agent, so the private
-  // paths are repeated in each rather than inherited. Every AI crawler is
-  // allowed everywhere a search engine is; only the private paths stay out.
+  // Every named AI crawler now gets the SAME rules as the wildcard group below:
+  // allowed everywhere a search engine is, with only the private paths kept out.
+  // The names are listed anyway, on purpose — an agent's own group REPLACES the
+  // wildcard rather than inheriting it (hence the private paths repeated in each),
+  // and the opt-in-by-name crawlers (GPTBot, ClaudeBot, Google-Extended…) read an
+  // explicit welcome under their own token instead of having to infer it from '*'.
   for (const agent of AI_AGENTS) {
     lines.push(`User-agent: ${agent}`, 'Allow: /', ...disallow, '')
   }

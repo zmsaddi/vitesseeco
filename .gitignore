@@ -31,6 +31,10 @@ logs
 
 # Claude Code
 .claude/
+# Superpowers / skills tooling scaffolding — plans, specs and lockfiles the
+# agent plugins drop outside .claude/. Process artifacts, not project source.
+docs/superpowers/
+skills-lock.json
 
 # Playwright
 test-results/
@@ -42,6 +46,11 @@ tests/e2e/playwright/visual/__screenshots__/win32/
 tests/e2e/playwright/visual/__screenshots__/darwin/
 competitor-research/
 import-data/
+# Brand/design source material and raw product assets. Documented in
+# public/brand/README.md and already excluded from the TS/Nuxt build
+# (nuxt.config.ts, tsconfig.json); kept local, never in the repo's history —
+# it is tens of megabytes of binaries and duplicate zips, by the owner's call.
+assets-reference/
 cms/dist/
 cms/.sanity/
 .devdb/
