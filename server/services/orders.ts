@@ -31,6 +31,8 @@ import type { LocaleCode } from '../../shared/locales'
 import type { MarketDefinition } from '../../shared/markets'
 import { assertTransition, holdsStock, stockWasDecremented, timestampFor } from './orderState'
 import {
+  AUTH_HOLD_TTL_CARD_MS,
+  AUTH_HOLD_TTL_PAYPAL_MS,
   CASH_RESERVATION_TTL_MS,
   consumeLiveReservations,
   holdForPayment,
@@ -452,6 +454,75 @@ export async function transitionOrder(
 }
 
 /**
+ * Money is now held at the provider: move the order to `authorized` and make
+ * its stock hold last as long as the authorization does.
+ *
+ * One transaction under the order's row lock, so a redelivered event or a
+ * racing cancellation either lands first or finds the order already moved. Only
+ * an order still awaiting payment moves; any other status is `changed: false`,
+ * `hold: 'n/a'`, and nothing is touched.
+ *
+ * `hold: 'short'` is reported, never thrown: the money is already held at the
+ * provider, so refusing here would strand it. The caller surfaces the oversell
+ * to the owner, as the late-payment path does.
+ */
+export async function markOrderAuthorized(
+  orderNumber: string,
+  options: { window: 'card' | 'paypal'; runTransaction?: TransactionRunner }
+): Promise<{ changed: boolean; from: OrderStatus; hold: 'stretched' | 'retaken' | 'short' | 'n/a' }> {
+  const run = options.runTransaction ?? withTransaction
+  const ttl = options.window === 'paypal' ? AUTH_HOLD_TTL_PAYPAL_MS : AUTH_HOLD_TTL_CARD_MS
+  return run(async (tx) => {
+    const moved = await transitionOrder(orderNumber, 'authorized', {
+      expectFrom: 'awaiting_payment',
+      runTransaction: (work) => work(tx),
+    })
+    if (!moved.changed) return { ...moved, hold: 'n/a' as const }
+
+    // The row lock transitionOrder took is still ours; the inventory locks follow
+    // it, the same order holdStockForPayPalCapture uses.
+    const [order] = await tx
+      .select({ id: orders.id })
+      .from(orders)
+      .where(eq(orders.orderNumber, orderNumber))
+      .limit(1)
+    if (!order) throw new AppError(ERROR_CODES.NOT_FOUND, { internal: `no order ${orderNumber}` })
+    const hold = await holdForPayment(tx, order.id, new Date(Date.now() + ttl))
+    return { ...moved, hold }
+  })
+}
+
+/**
+ * Capture's STOCK and STATE half: `authorized` -> `paid`, which consumes the
+ * hold (settling a lapsed one and taking late units, exactly as any payment).
+ *
+ * It does NOT capture money. Asking Stripe or PayPal to capture is composed
+ * around this in a later step; calling the provider here as well would charge
+ * twice. Idempotent: a second call finds the order already paid.
+ */
+export async function confirmAndCapture(
+  orderNumber: string,
+  options: { runTransaction?: TransactionRunner } = {}
+): Promise<{ changed: boolean; from: OrderStatus }> {
+  return transitionOrder(orderNumber, 'paid', { expectFrom: 'authorized', ...options })
+}
+
+/**
+ * Void's STOCK and STATE half: `authorized` -> `cancelled`, which releases the
+ * hold and the promotion use. `authorized` never decremented on_hand, so
+ * nothing is restocked.
+ *
+ * It does NOT void the authorization at the provider; that is composed around
+ * this in a later step. Idempotent.
+ */
+export async function releaseAuthorizedHold(
+  orderNumber: string,
+  options: { runTransaction?: TransactionRunner } = {}
+): Promise<{ changed: boolean; from: OrderStatus }> {
+  return transitionOrder(orderNumber, 'cancelled', { expectFrom: 'authorized', ...options })
+}
+
+/**
  * Attach a Stripe session to its order, so a webhook can find the order it
  * belongs to — and only while the session can honestly be paid.
  *
@@ -666,6 +737,14 @@ export async function recordPayPalCapture(orderNumber: string, captureId: string
   await db()
     .update(orders)
     .set({ paypalCaptureId: captureId, updatedAt: new Date() })
+    .where(eq(orders.orderNumber, orderNumber))
+}
+
+/** The authorization id is what a later capture or void is issued against. */
+export async function recordPayPalAuthorization(orderNumber: string, authorizationId: string): Promise<void> {
+  await db()
+    .update(orders)
+    .set({ paypalAuthorizationId: authorizationId, updatedAt: new Date() })
     .where(eq(orders.orderNumber, orderNumber))
 }
 

@@ -19,7 +19,7 @@ import { stripe } from '../../payments/stripe'
 import { findOrderByStripeSession } from '../../services/orders'
 import { AppError, ERROR_CODES } from '../../../shared/errors'
 
-export type PaymentState = 'paid' | 'processing' | 'failed'
+export type PaymentState = 'paid' | 'processing' | 'failed' | 'authorized'
 
 export default defineRoute({
   access: 'public',
@@ -41,6 +41,11 @@ export default defineRoute({
     if (order.status === 'cancelled') {
       return { state: 'failed', orderNumber: order.orderNumber }
     }
+    if (order.status === 'authorized') {
+      // Held at the provider, not yet captured: money has NOT moved. Without
+      // this line the catch-all below would call it paid.
+      return { state: 'authorized', orderNumber: order.orderNumber }
+    }
     if (order.status !== 'awaiting_payment' && order.status !== 'draft') {
       // paid and everything after it — the money arrived and stayed.
       return { state: 'paid', orderNumber: order.orderNumber }
@@ -50,7 +55,9 @@ export default defineRoute({
     // seconds between redirect and webhook do not read as limbo.
     let session: Stripe.Checkout.Session
     try {
-      session = await stripe().checkout.sessions.retrieve(query.session)
+      session = await stripe().checkout.sessions.retrieve(query.session, {
+        expand: ['payment_intent'],
+      })
     } catch {
       // Stripe unreachable is not a customer problem: the truthful answer for
       // an order that is still awaiting payment is that it is in flight.
@@ -58,10 +65,14 @@ export default defineRoute({
     }
 
     if (session.status === 'complete') {
-      return {
-        state: session.payment_status === 'unpaid' ? 'processing' : 'paid',
-        orderNumber: order.orderNumber,
+      if (session.payment_status !== 'unpaid') {
+        return { state: 'paid', orderNumber: order.orderNumber }
       }
+      // Unpaid but complete: either the funds are held awaiting our capture
+      // (requires_capture) or a delayed method is still settling.
+      const intent = session.payment_intent
+      const held = typeof intent === 'object' && intent !== null && intent.status === 'requires_capture'
+      return { state: held ? 'authorized' : 'processing', orderNumber: order.orderNumber }
     }
     // `open` — the customer left the form without finishing; `expired` — the
     // session died with the stock hold. Either way, no money moved.

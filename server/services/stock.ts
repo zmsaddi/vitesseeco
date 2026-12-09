@@ -43,6 +43,18 @@ export const RESERVATION_TTL_MS = ONLINE_HOLD_MS
  */
 export const CASH_RESERVATION_TTL_MS = 14 * 24 * 60 * 60 * 1000
 
+/**
+ * How long an authorized order keeps its units, by the provider's window.
+ *
+ * Authorizing holds the customer's money, not the shop's stock: the units stay
+ * reserved (never decremented) until the owner captures or voids. A card or
+ * wallet authorization lasts about seven days; PayPal honors one for about
+ * three. The hold must outlive the window it covers, or capture would meet a
+ * lapsed hold with money already held.
+ */
+export const AUTH_HOLD_TTL_CARD_MS = 7 * 24 * 60 * 60 * 1000
+export const AUTH_HOLD_TTL_PAYPAL_MS = 3 * 24 * 60 * 60 * 1000
+
 /** A hold ending within this many seconds is one an online payment can still release. */
 const BRIEF_HOLD_SECONDS = RESERVATION_TTL_MS / 1000 + 60
 

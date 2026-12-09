@@ -61,6 +61,8 @@ interface AdminOrder {
   notes: string | null
   adminNotes: string | null
   createdAt: string
+  authorizedAt: string | null
+  holdExpiresAt: string | null
   paidAt: string | null
   shippedAt: string | null
   deliveredAt: string | null
@@ -78,21 +80,43 @@ const loadMessage = computed(() =>
 )
 
 const busy = ref(false)
+// Cancelling an order that was already paid owes the customer a refund: ask first.
+const refundPrompt = ref(false)
 const error = ref<string | null>(null)
 
-async function patch(body: Record<string, unknown>): Promise<void> {
+/** Resolves true when the server accepted the change, false when it refused. */
+async function patch(body: Record<string, unknown>): Promise<boolean> {
   busy.value = true
   error.value = null
   try {
     await $fetch<unknown>(`/api/admin/orders/${orderNumber.value}`, { method: 'PATCH', body })
     await refresh()
+    return true
   } catch (err: unknown) {
     error.value = apiErrorMessage(err, t, locale.value)
     // A refusal usually means the order moved under the page (a payment, a
     // sweep): show what it is now, so the next click is not made on a ghost.
     await refresh().catch(() => {})
+    return false
   } finally {
     busy.value = false
+  }
+}
+
+function onNext(next: string): void {
+  if (!order.value) return
+  if (next === 'cancelled' && ['paid', 'processing'].includes(order.value.status)) {
+    refundPrompt.value = true
+    return
+  }
+  void patch({ status: next, expectedStatus: order.value.status })
+}
+
+async function confirmRefund(): Promise<void> {
+  if (!order.value) return
+  // Closed only on success: a refusal leaves the prompt up beside its error.
+  if (await patch({ status: 'cancelled', expectedStatus: order.value.status, acknowledgeRefund: true })) {
+    refundPrompt.value = false
   }
 }
 
@@ -137,6 +161,7 @@ const addressLines = computed<string[]>(() => {
 const timeline = computed(() =>
   [
     { key: 'placed', at: order.value?.createdAt ?? null },
+    { key: 'authorized', at: order.value?.authorizedAt ?? null },
     { key: 'paid', at: order.value?.paidAt ?? null },
     { key: 'shipped', at: order.value?.shippedAt ?? null },
     { key: 'delivered', at: order.value?.deliveredAt ?? null },
@@ -169,6 +194,62 @@ useSeoMeta({ title: () => `${orderNumber.value} — ${t('admin.orders')}`, robot
 
       <p v-if="error" role="alert" class="mt-4 text-sm text-danger">{{ error }}</p>
 
+      <!-- Money held at the provider: the owner decides, and the deadline is shown. -->
+      <section
+        v-if="order.status === 'authorized'"
+        data-testid="hold-panel"
+        class="card mt-6 border border-warning bg-warning-subtle p-4"
+      >
+        <h2 class="font-display font-bold text-warning">{{ $t('admin.hold_title') }}</h2>
+        <p data-testid="hold-expires" class="mt-1 text-sm text-content">
+          {{ $t('admin.hold_expires') }} {{ formatDate(order.holdExpiresAt) }}
+        </p>
+        <div class="mt-3 flex flex-wrap gap-2">
+          <button
+            type="button"
+            class="btn-primary h-10 px-4 text-sm"
+            data-testid="confirm-capture"
+            :disabled="busy"
+            @click="patch({ action: 'confirm_capture', expectedStatus: 'authorized' })"
+          >
+            {{ $t('admin.confirm_capture') }}
+          </button>
+          <button
+            type="button"
+            class="btn-secondary h-10 px-4 text-sm"
+            data-testid="cancel-release"
+            :disabled="busy"
+            @click="patch({ action: 'cancel_release', expectedStatus: 'authorized' })"
+          >
+            {{ $t('admin.cancel_release') }}
+          </button>
+        </div>
+      </section>
+
+      <!-- A paid order cancelled is money to give back: say so before it is done. -->
+      <div
+        v-if="refundPrompt"
+        data-testid="refund-prompt"
+        role="alert"
+        class="card mt-6 border border-danger bg-danger-subtle p-4"
+      >
+        <p class="text-sm font-semibold text-danger">{{ $t('admin.refund_owed_warning') }}</p>
+        <div class="mt-3 flex flex-wrap gap-2">
+          <button
+            type="button"
+            class="btn-primary h-10 px-4 text-sm"
+            data-testid="refund-confirm"
+            :disabled="busy"
+            @click="confirmRefund()"
+          >
+            {{ $t('admin.refund_owed_confirm') }}
+          </button>
+          <button type="button" class="btn-secondary h-10 px-4 text-sm" :disabled="busy" @click="refundPrompt = false">
+            {{ $t('admin.refund_owed_dismiss') }}
+          </button>
+        </div>
+      </div>
+
       <!-- Actions first: this page is opened to DO something. -->
       <div class="mt-6 flex flex-wrap items-center gap-2">
         <button
@@ -186,7 +267,8 @@ useSeoMeta({ title: () => `${orderNumber.value} — ${t('admin.orders')}`, robot
           type="button"
           class="btn-secondary h-10 px-4 text-sm"
           :disabled="busy"
-          @click="patch({ status: next, expectedStatus: order.status })"
+          :data-testid="`next-${next}`"
+          @click="onNext(next)"
         >
           {{ $t(`order_status.${next}`) }}
         </button>

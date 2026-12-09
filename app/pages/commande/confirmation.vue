@@ -59,7 +59,7 @@ const sessionId = computed(() => {
  *           basket the customer was still filling, and threw away their typed
  *           checkout form. A page must not confirm an order it cannot name.
  */
-type PayState = 'none' | 'checking' | 'paid' | 'processing' | 'failed' | 'unknown'
+type PayState = 'none' | 'checking' | 'paid' | 'authorized' | 'processing' | 'failed' | 'unknown'
 const payState = ref<PayState>(
   sessionId.value ? 'checking' : orderNumber.value ? 'none' : 'unknown'
 )
@@ -138,7 +138,7 @@ onMounted(async () => {
     return
   }
   try {
-    const result = await $fetch<{ state: 'paid' | 'processing' | 'failed' }>(
+    const result = await $fetch<{ state: 'paid' | 'authorized' | 'processing' | 'failed' }>(
       '/api/checkout/session-status',
       { query: { session: sessionId.value } }
     )
@@ -149,10 +149,11 @@ onMounted(async () => {
     payState.value = 'processing'
   }
   // A failed payment keeps the basket and the typed form, so the customer can
-  // simply try again. A settled or settling one is a real order — worth a
-  // review invitation — and only then has the mirror finished its work.
+  // simply try again. A held, settling or settled one is a placed order, so
+  // the basket and the mirror have finished their work. Only a CAPTURED sale
+  // is worth a review invitation: a held order is not concluded yet.
   if (payState.value !== 'failed') {
-    offerGoogleReviewsOptIn(mirrorEmail, mirrorCountry)
+    if (payState.value === 'paid') offerGoogleReviewsOptIn(mirrorEmail, mirrorCountry)
     if (!keepsBasket.value) useCart().clear()
     clearCheckoutStore()
   }
@@ -161,6 +162,7 @@ onMounted(async () => {
 const heading = computed(() => {
   switch (payState.value) {
     case 'paid': return t('confirmation.paid_title')
+    case 'authorized': return t('confirmation.authorized_title')
     case 'processing': return t('confirmation.processing_title')
     case 'failed': return t('confirmation.failed_title')
     case 'checking': return t('confirmation.checking')
@@ -182,6 +184,7 @@ useSeoMeta({ title: () => heading.value, robots: 'noindex' })
         :class="{
           'bg-success-subtle': payState === 'none' || payState === 'paid',
           'bg-surface-sunken': payState === 'unknown',
+          'bg-accent-subtle': payState === 'authorized',
           'bg-warning-subtle': payState === 'processing' || payState === 'checking',
           'bg-danger-subtle': payState === 'failed',
         }"
@@ -189,6 +192,7 @@ useSeoMeta({ title: () => heading.value, robots: 'noindex' })
         <Icon v-if="payState === 'none' || payState === 'paid'" name="ph:check-bold" class="h-8 w-8 text-success" />
         <!-- Nothing to confirm gets no tick: the mark is the message. -->
         <Icon v-else-if="payState === 'unknown'" name="ph:shopping-bag" class="h-8 w-8 text-content-muted" />
+        <Icon v-else-if="payState === 'authorized'" name="ph:bookmark-simple-bold" class="h-8 w-8 text-accent" />
         <Icon v-else-if="payState === 'failed'" name="ph:x-bold" class="h-8 w-8 text-danger" />
         <Icon v-else name="ph:clock-bold" class="h-8 w-8 text-warning" />
       </div>
@@ -205,6 +209,13 @@ useSeoMeta({ title: () => heading.value, robots: 'noindex' })
       <p v-if="payState === 'unknown'" class="mt-4 text-content-muted">
         {{ $t('confirmation.no_order_body') }}
       </p>
+      <p
+        v-else-if="payState === 'authorized'"
+        data-testid="confirmation-authorized"
+        class="mt-4 text-content-muted"
+      >
+        {{ $t('confirmation.authorized_body') }}
+      </p>
       <p v-else-if="payState === 'processing'" class="mt-4 text-content-muted">
         {{ $t('confirmation.processing_body') }}
       </p>
@@ -217,7 +228,7 @@ useSeoMeta({ title: () => heading.value, robots: 'noindex' })
 
       <div class="mt-8 flex flex-wrap justify-center gap-3">
         <template v-if="payState === 'failed'">
-          <NuxtLink :to="retryPath" class="btn-primary">
+          <NuxtLink :to="retryPath" class="btn-primary" data-testid="retry-checkout">
             {{ $t('confirmation.retry') }}
           </NuxtLink>
           <NuxtLink :to="localePath('/panier')" class="btn-secondary">

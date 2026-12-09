@@ -15,9 +15,17 @@ import { db } from '../../../db/client'
 import { orders } from '../../../db/schema'
 import { orderNumberSchema, orderStatusSchema, LIMITS } from '../../../../shared/schemas'
 import { ADMIN_SETTABLE } from '../../../services/orderState'
-import { transitionOrder } from '../../../services/orders'
+import {
+  transitionOrder,
+  confirmAndCapture,
+  releaseAuthorizedHold,
+  recordPayPalCapture,
+} from '../../../services/orders'
 import { isOnline } from '../../../payments'
 import { closeCheckout } from '../../../payments/reconcile'
+import { capturePaymentIntent, voidPaymentIntent, stripe } from '../../../payments/stripe'
+import { captureAuthorization, voidAuthorization } from '../../../payments/paypal'
+import { notifyOrder } from '../../../services/notify'
 import { AppError, ERROR_CODES } from '../../../../shared/errors'
 import { audit } from '../../../services/audit'
 
@@ -30,6 +38,20 @@ const bodySchema = z
      * order; without this the click cancelled it and put the bike back on sale.
      */
     expectedStatus: orderStatusSchema.optional(),
+    /**
+     * The owner's deliberate action on a held (`authorized`) order. Money moves
+     * only this way for such an order: `confirm_capture` captures the hold and
+     * flips it to `paid`, `cancel_release` voids the hold and cancels. A bare
+     * status pick is refused while the order is held, so a cancel can never skip
+     * the provider void and leave money capturable.
+     */
+    action: z.enum(['confirm_capture', 'cancel_release']).optional(),
+    /**
+     * Acknowledges that cancelling an order whose money is already taken owes the
+     * customer a refund. It records intent only — no refund is ever issued here;
+     * the owner refunds by hand in the provider dashboard.
+     */
+    acknowledgeRefund: z.literal(true).optional(),
     /** Records that cash was collected. Deliberately not a status choice. */
     markCashReceived: z.literal(true).optional(),
     trackingNumber: z.string().trim().max(120).optional(),
@@ -57,6 +79,7 @@ export default defineRoute({
         stripeSessionId: orders.stripeSessionId,
         paypalOrderId: orders.paypalOrderId,
         paypalCaptureId: orders.paypalCaptureId,
+        paypalAuthorizationId: orders.paypalAuthorizationId,
       })
       .from(orders)
       .where(eq(orders.orderNumber, orderNumber))
@@ -68,6 +91,128 @@ export default defineRoute({
       throw new AppError(ERROR_CODES.INVALID_STATE_TRANSITION, {
         messageKey: 'admin.order_changed',
         internal: `${orderNumber} is ${before.status}, the admin saw ${body.expectedStatus}`,
+      })
+    }
+
+    // ── Authorize-then-capture: a held order's money moves ONLY via `action`. ──
+    // 'cancelled' is in ADMIN_SETTABLE and authorized→cancelled is a valid
+    // transition, so a bare status='cancelled' would DB-cancel the order WITHOUT
+    // voiding the provider hold — money could still be captured afterwards.
+    // Refuse it (and markCashReceived, which asserts money by hand) on a hold.
+    if (before.status === 'authorized' && (body.status || body.markCashReceived)) {
+      throw new AppError(ERROR_CODES.INVALID_STATE_TRANSITION, {
+        messageKey: 'admin.use_action_for_hold',
+        internal: `${orderNumber} is authorized; capture or release it with action, not a status pick`,
+      })
+    }
+
+    if (body.action) {
+      // An action is only meaningful on a held order; anything else has no hold
+      // to capture or void.
+      if (before.status !== 'authorized') {
+        throw new AppError(ERROR_CODES.INVALID_STATE_TRANSITION, {
+          messageKey: 'admin.not_a_held_order',
+          internal: `${orderNumber} is ${before.status}, not an authorized hold`,
+        })
+      }
+      // The page may have been open while the hold resolved itself (the sweep
+      // captured or voided it). Refuse on the same evidence a status pick uses.
+      if (body.expectedStatus && before.status !== body.expectedStatus) {
+        throw new AppError(ERROR_CODES.INVALID_STATE_TRANSITION, {
+          messageKey: 'admin.order_changed',
+          internal: `${orderNumber} is ${before.status}, the admin saw ${body.expectedStatus}`,
+        })
+      }
+
+      if (body.action === 'confirm_capture') {
+        // Capture AT THE PROVIDER FIRST, then flip the DB — never move an order
+        // to paid with no money behind it. A thrown capture leaves the order
+        // untouched (still `authorized`), so the owner can retry.
+        try {
+          if (before.paymentMethod === 'stripe') {
+            const piId = await resolveStripePaymentIntentId(before.stripeSessionId)
+            const { status } = await capturePaymentIntent(piId, `capture:${orderNumber}`)
+            if (status !== 'succeeded') throw new Error(`Stripe capture returned status '${status}'`)
+          } else {
+            const result = await captureAuthorization(before.paypalAuthorizationId!)
+            // The capture id is the money reference; record it before the flip,
+            // even when the status below ends up refusing.
+            if (result.captureId) await recordPayPalCapture(orderNumber, result.captureId)
+            const captured =
+              result.captureStatus === 'COMPLETED' ||
+              result.authorizationStatus === 'CAPTURED' ||
+              result.authorizationStatus === 'PARTIALLY_CAPTURED'
+            if (!captured) {
+              throw new Error(
+                `PayPal capture not complete (capture=${result.captureStatus}, auth=${result.authorizationStatus})`
+              )
+            }
+          }
+        } catch (error) {
+          throw new AppError(ERROR_CODES.PAYMENT_PROVIDER_ERROR, {
+            messageKey: 'admin.capture_failed',
+            internal: String(error),
+          })
+        }
+
+        // Provider money taken. Now the stock+state half. This is the
+        // authoritative paid moment: the later provider webhook calls
+        // confirmAndCapture again, finds the order already paid (expectFrom
+        // 'authorized'), no-ops, and does not notify a second time.
+        const moved = await confirmAndCapture(orderNumber)
+        if (moved.changed) await notifyOrder(orderNumber, 'paid')
+        await audit({
+          action: 'order.capture_confirmed',
+          actorType: 'admin',
+          actorId: customer!.email,
+          resourceType: 'order',
+          resourceId: orderNumber,
+          before: { status: 'authorized' },
+          after: { status: 'paid' },
+          metadata: { changed: moved.changed, provider: before.paymentMethod },
+        })
+      } else {
+        // cancel_release: VOID AT THE PROVIDER FIRST, then flip the DB. A thrown
+        // void (e.g. the hold was captured a moment ago) leaves the order
+        // `authorized` — never free stock on an order that might be captured.
+        try {
+          if (before.paymentMethod === 'stripe') {
+            const piId = await resolveStripePaymentIntentId(before.stripeSessionId)
+            await voidPaymentIntent(piId, `void:${orderNumber}`)
+          } else {
+            await voidAuthorization(before.paypalAuthorizationId!)
+          }
+        } catch (error) {
+          throw new AppError(ERROR_CODES.PAYMENT_PROVIDER_ERROR, {
+            messageKey: 'admin.void_failed',
+            internal: String(error),
+          })
+        }
+
+        // Hold voided. Release the stock+promo hold; nothing is restocked
+        // because `authorized` never decremented on_hand.
+        await releaseAuthorizedHold(orderNumber)
+        await audit({
+          action: 'order.hold_released',
+          actorType: 'admin',
+          actorId: customer!.email,
+          resourceType: 'order',
+          resourceId: orderNumber,
+          before: { status: 'authorized' },
+          after: { status: 'cancelled' },
+        })
+      }
+    }
+
+    // Cancelling an order whose money is already taken owes the customer a
+    // refund. We never issue it — the flag only records that the owner will, by
+    // hand, in the provider dashboard.
+    const refundOwed =
+      body.status === 'cancelled' && (before.status === 'paid' || before.status === 'processing')
+    if (refundOwed && body.acknowledgeRefund !== true) {
+      throw new AppError(ERROR_CODES.INVALID_STATE_TRANSITION, {
+        messageKey: 'admin.refund_acknowledgement_required',
+        internal: `cancelling ${orderNumber} from ${before.status} owes a refund; acknowledgeRefund required`,
       })
     }
 
@@ -137,6 +282,18 @@ export default defineRoute({
         after: { status: body.status },
         metadata: { changed: result.changed },
       })
+      if (refundOwed) {
+        // A second, deliberate line: this cancellation leaves money with the
+        // provider that the owner must refund by hand.
+        await audit({
+          action: 'order.cancelled_refund_owed',
+          actorType: 'admin',
+          actorId: customer!.email,
+          resourceType: 'order',
+          resourceId: orderNumber,
+          metadata: { prior: before.status },
+        })
+      }
     }
 
     // Tracking and notes are plain edits; they assert nothing about money and
@@ -166,6 +323,22 @@ export default defineRoute({
     return after
   },
 })
+
+/**
+ * Resolve the Stripe PaymentIntent id behind an order's Checkout Session.
+ *
+ * The adapter acts on a PaymentIntent id, not an order; a manual-capture session
+ * carries one once Stripe creates it. A session that is missing, or whose intent
+ * Stripe has not attached, cannot be captured or voided — the caller turns the
+ * thrown failure into the right message (capture_failed / void_failed).
+ */
+async function resolveStripePaymentIntentId(sessionId: string | null): Promise<string> {
+  if (!sessionId) throw new Error('order has no Stripe session to resolve a PaymentIntent from')
+  const session = await stripe().checkout.sessions.retrieve(sessionId, { expand: ['payment_intent'] })
+  const intent = session.payment_intent
+  if (!intent) throw new Error(`Stripe session ${sessionId} has no PaymentIntent`)
+  return typeof intent === 'string' ? intent : intent.id
+}
 
 /**
  * A checkout replay running at the same moment can attach a fresh Checkout

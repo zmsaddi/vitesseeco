@@ -21,9 +21,14 @@
  */
 import { sql } from 'drizzle-orm'
 import { db, queryRows, withTransaction, type SqlExecutor, type TransactionRunner } from '../db/client'
-import { expireStaleReservations } from './stock'
-import { transitionOrder } from './orders'
-import { providerPaymentState, type PaymentProbe } from '../payments/reconcile'
+import { AUTH_HOLD_TTL_CARD_MS, AUTH_HOLD_TTL_PAYPAL_MS, expireStaleReservations } from './stock'
+import { confirmAndCapture, releaseAuthorizedHold, transitionOrder } from './orders'
+import {
+  providerPaymentState,
+  settleExpiredAuthorization,
+  type AuthorizationSettler,
+  type PaymentProbe,
+} from '../payments/reconcile'
 import { audit } from './audit'
 import { notifyOrder } from './notify'
 import { pruneExpiredSessions } from '../security/session'
@@ -51,6 +56,8 @@ export interface MaintenanceReport {
   ordersReconciledPaid: string[]
   /** Left for a later run: money still travelling, or the provider unreachable. */
   ordersDeferred: string[]
+  /** `authorized` orders whose window lapsed: authorization voided, stock hold released. */
+  authorizationsVoided: string[]
   rateLimitsPruned: number
   sessionsPruned: number
   eventsPruned: number
@@ -157,15 +164,118 @@ async function cancelAbandonedOrders(
   return { cancelled, reconciled, deferred }
 }
 
+/**
+ * Void authorizations the owner never acted on, and give their stock back.
+ *
+ * A manual-capture order sits in `authorized` with the customer's money held at
+ * the provider and the shop's stock held on our side, waiting for the owner to
+ * capture or cancel. If the owner forgets, the provider's window lapses (a card
+ * hold ~7 days, PayPal ~3) and the provider releases the money anyway — but our
+ * stock would stay held forever. That is the stranded-inventory failure this
+ * whole file exists to prevent, one state further on.
+ *
+ * Only orders past their own window are selected, by payment method, and only
+ * on `authorized_at` — the moment the hold was placed. The provider is read
+ * first (settle): one it reports captured is reconciled to `paid`, its capture
+ * event having never landed; otherwise the authorization is voided and the hold
+ * released. "Could not find out" is never read as "release": it defers, exactly
+ * as the abandoned sweep defers an unreadable payment.
+ *
+ * One transaction per row, so a single bad order never rolls the sweep back and
+ * leaves every other authorization still holding stock.
+ */
+async function voidExpiredAuthorizations(
+  executor: SqlExecutor,
+  runTransaction: TransactionRunner,
+  settle: AuthorizationSettler = settleExpiredAuthorization
+): Promise<{ voided: string[]; reconciled: string[]; deferred: string[] }> {
+  const cardThreshold = new Date(Date.now() - AUTH_HOLD_TTL_CARD_MS)
+  const paypalThreshold = new Date(Date.now() - AUTH_HOLD_TTL_PAYPAL_MS)
+
+  const expired = await queryRows<{
+    order_number: string
+    payment_method: string
+    stripe_session_id: string | null
+    paypal_authorization_id: string | null
+  }>(
+    executor,
+    sql`
+      SELECT order_number, payment_method, stripe_session_id, paypal_authorization_id
+        FROM orders
+       WHERE status = 'authorized'
+         AND authorized_at IS NOT NULL
+         AND ( (payment_method = 'paypal' AND authorized_at < ${paypalThreshold})
+            OR (payment_method = 'stripe' AND authorized_at < ${cardThreshold}) )
+       ORDER BY authorized_at
+       LIMIT 100
+    `
+  )
+
+  const voided: string[] = []
+  const reconciled: string[] = []
+  const deferred: string[] = []
+  for (const row of expired) {
+    const outcome = await settle({
+      orderNumber: row.order_number,
+      paymentMethod: row.payment_method,
+      stripeSessionId: row.stripe_session_id,
+      paypalAuthorizationId: row.paypal_authorization_id,
+    })
+
+    if (outcome === 'defer') {
+      deferred.push(row.order_number)
+      continue
+    }
+
+    try {
+      if (outcome === 'reconcile_paid') {
+        const moved = await confirmAndCapture(row.order_number, { runTransaction })
+        if (moved.changed) {
+          reconciled.push(row.order_number)
+          await audit({
+            action: 'order.reconciled_paid',
+            actorType: 'system',
+            resourceType: 'order',
+            resourceId: row.order_number,
+            metadata: { reason: 'authorization captured; the payment event never landed' },
+          })
+          // Money nobody announced: its capture event never landed, so this is
+          // the first the owner hears of it.
+          await notifyOrder(row.order_number, 'paid')
+        }
+        continue
+      }
+
+      // outcome === 'released': the provider's authorization is confirmed gone.
+      const released = await releaseAuthorizedHold(row.order_number, { runTransaction })
+      if (released.changed) {
+        voided.push(row.order_number)
+        await audit({
+          action: 'order.authorization_voided',
+          actorType: 'system',
+          resourceType: 'order',
+          resourceId: row.order_number,
+          metadata: { standing: 'expired' },
+        })
+      }
+    } catch (error) {
+      console.warn(`[maintenance] could not settle authorization ${row.order_number}`, error)
+    }
+  }
+  return { voided, reconciled, deferred }
+}
+
 export async function runMaintenance(
   runTransaction: TransactionRunner = withTransaction,
   executor?: SqlExecutor,
-  probe: PaymentProbe = providerPaymentState
+  probe: PaymentProbe = providerPaymentState,
+  authProbe: AuthorizationSettler = settleExpiredAuthorization
 ): Promise<MaintenanceReport> {
   const reader = executor ?? db()
 
   const reservationsExpired = await runTransaction((tx) => expireStaleReservations(tx))
   const settled = await cancelAbandonedOrders(reader, runTransaction, probe)
+  const authSettled = await voidExpiredAuthorizations(reader, runTransaction, authProbe)
 
   // Expired sessions were never pruned by anything: the function existed, was
   // exported, was named in the cron route's own description, and had no caller.
@@ -209,8 +319,9 @@ export async function runMaintenance(
   return {
     reservationsExpired,
     ordersCancelled: settled.cancelled,
-    ordersReconciledPaid: settled.reconciled,
-    ordersDeferred: settled.deferred,
+    ordersReconciledPaid: [...settled.reconciled, ...authSettled.reconciled],
+    ordersDeferred: [...settled.deferred, ...authSettled.deferred],
+    authorizationsVoided: authSettled.voided,
     rateLimitsPruned: prunedLimits.length,
     sessionsPruned,
     eventsPruned: prunedEvents.length,

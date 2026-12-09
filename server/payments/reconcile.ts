@@ -13,8 +13,8 @@
  * coming.
  */
 import type Stripe from 'stripe'
-import { stripe } from './stripe'
-import { findPayPalOrder, paypalConfigured } from './paypal'
+import { stripe, voidPaymentIntent } from './stripe'
+import { findPayPalOrder, getAuthorization, paypalConfigured, voidAuthorization } from './paypal'
 
 /**
  *  paid     money arrived — the order should be paid, not cancelled
@@ -199,4 +199,119 @@ export async function closeCheckout(order: ProbeTarget): Promise<PaymentState> {
     }
   }
   return providerPaymentState(order)
+}
+
+/**
+ * The same question for an `authorized` order whose window has lapsed, asked
+ * before the owner's silence is turned into a release.
+ *
+ * Authorizing holds the customer's money AND the shop's stock; the owner was
+ * meant to capture or cancel and did neither, and the provider's window is now
+ * closing. The hold must come off the stock — but only once we are certain the
+ * money is not, in fact, taken. So the provider is read first:
+ *
+ *   reconcile_paid  the authorization was captured after all — the order is
+ *                   paid, not voided; its capture event never reached us
+ *   released        nothing was charged and the authorization is (now) void —
+ *                   the stock hold can be released
+ *   defer           still in flight, unreadable, or the void did not succeed —
+ *                   left authorized for the next maintenance run to re-read
+ *
+ * The money-safety invariant: `released` is returned ONLY after the provider's
+ * authorization is confirmed gone. The void is issued here, BEFORE returning,
+ * and a void that throws (a PayPal already-captured race, Stripe refusing to
+ * cancel a captured intent) is caught and downgraded to `defer` — never to
+ * `released`. Freeing stock on an order the provider might still capture is the
+ * one outcome this must never produce.
+ */
+export interface AuthProbeTarget {
+  orderNumber: string
+  paymentMethod: string
+  stripeSessionId: string | null
+  paypalAuthorizationId: string | null
+}
+
+export type AuthorizationOutcome = 'reconcile_paid' | 'released' | 'defer'
+
+export type AuthorizationSettler = (order: AuthProbeTarget) => Promise<AuthorizationOutcome>
+
+export const settleExpiredAuthorization: AuthorizationSettler = async (order) => {
+  if (order.paymentMethod === 'stripe') {
+    if (!order.stripeSessionId) return 'defer'
+    try {
+      const session = await stripe().checkout.sessions.retrieve(order.stripeSessionId, {
+        expand: ['payment_intent'],
+      })
+      const pi = session.payment_intent
+      const status = typeof pi === 'object' && pi ? pi.status : undefined
+      switch (status) {
+        case 'succeeded':
+          // Captured after all — its event never landed. Reconcile, do not void.
+          return 'reconcile_paid'
+        case 'requires_capture': {
+          // The hold is still live at Stripe: void it before freeing any stock.
+          const piId = typeof pi === 'object' && pi ? pi.id : null
+          if (!piId) return 'defer'
+          try {
+            await voidPaymentIntent(piId, `void:${order.orderNumber}`)
+          } catch (error) {
+            console.warn(
+              `[reconcile] could not void intent for ${order.orderNumber}:`,
+              String(error).slice(0, 200)
+            )
+            return 'defer'
+          }
+          return 'released'
+        }
+        case 'canceled':
+          // Already void; nothing to charge, nothing to void.
+          return 'released'
+        default:
+          // processing, requires_action, requires_payment_method, or unreadable:
+          // money may still move. Leave it for the next run.
+          return 'defer'
+      }
+    } catch (error) {
+      if ((error as { code?: string })?.code === 'resource_missing') {
+        // A session this account/mode has never heard of was never paid here —
+        // safe to release — but only if we asked in the right mode.
+        return missingSessionMeansUnpaid(order.stripeSessionId, process.env.STRIPE_SECRET_KEY)
+          ? 'released'
+          : 'defer'
+      }
+      console.warn(`[reconcile] could not ask Stripe about ${order.orderNumber}:`, String(error).slice(0, 200))
+      return 'defer'
+    }
+  }
+
+  if (order.paymentMethod === 'paypal') {
+    if (!order.paypalAuthorizationId) return 'defer'
+    try {
+      const auth = await getAuthorization(order.paypalAuthorizationId)
+      switch (auth.authorizationStatus) {
+        case 'CAPTURED':
+        case 'PARTIALLY_CAPTURED':
+          // Money moved — reconcile, do not void.
+          return 'reconcile_paid'
+        case 'CREATED':
+          // The hold is live: void it before freeing any stock. A void that
+          // throws (an already-captured race) is caught below and deferred.
+          await voidAuthorization(order.paypalAuthorizationId)
+          return 'released'
+        case 'VOIDED':
+        case 'EXPIRED':
+        case 'DENIED':
+          // Already gone; nothing was charged.
+          return 'released'
+        default:
+          // PENDING or anything else: not an answer yet.
+          return 'defer'
+      }
+    } catch (error) {
+      console.warn(`[reconcile] could not settle PayPal authorization for ${order.orderNumber}:`, String(error).slice(0, 200))
+      return 'defer'
+    }
+  }
+
+  return 'defer'
 }
