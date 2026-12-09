@@ -96,7 +96,13 @@ const selectedShipping = ref<string | null>(null)
 // 'paypal' is the temporary direct bridge (server/payments/paypal.ts); it is
 // offered only while its public client id is configured, and this union
 // shrinks back when the bridge is removed.
-const selectedPayment = ref<'stripe' | 'paypal' | 'cod' | 'in_store'>('stripe')
+//
+// The card/wallet choice is split in two: 'stripe_held' authorizes and is
+// captured only when the shop confirms, 'stripe_instalments' is Klarna/Scalapay
+// which cannot be held. Both resolve to the same server paymentMethod ('stripe')
+// and differ only by the payPath they send; see paymentMethod/payPath below.
+type PaymentChoice = 'stripe_held' | 'stripe_instalments' | 'paypal' | 'cod' | 'in_store'
+const selectedPayment = ref<PaymentChoice>('stripe_held')
 
 interface PricedLine {
   productId: string
@@ -172,7 +178,7 @@ const basketProductIds = computed(() =>
  * "choose a delivery method" under a method the customer had just chosen. A new
  * address still asks the customer again.
  */
-const carriedChoice: { shipping: string | null; payment: 'stripe' | 'paypal' | 'cod' | 'in_store' | null } = {
+const carriedChoice: { shipping: string | null; payment: PaymentChoice | null } = {
   shipping: null,
   payment: null,
 }
@@ -254,8 +260,9 @@ watch(
 const paymentOptions = computed(() => {
   // A bare label makes the customer open the payment form just to learn what
   // is behind it; one honest line under each option decides for them here.
-  const options: Array<{ code: 'stripe' | 'paypal' | 'cod' | 'in_store'; label: string; desc: string }> = [
-    { code: 'stripe', label: t('checkout.pay_online'), desc: t('checkout.pay_online_desc') },
+  const options: Array<{ code: PaymentChoice; label: string; desc: string }> = [
+    { code: 'stripe_held', label: t('checkout.pay_held'), desc: t('checkout.pay_held_desc') },
+    { code: 'stripe_instalments', label: t('checkout.pay_instalments'), desc: t('checkout.pay_instalments_desc') },
   ]
   // The temporary bridge offers itself exactly when its keys exist — the same
   // rule the server enforces, so this list never promises what /api refuses.
@@ -276,8 +283,31 @@ const paymentOptions = computed(() => {
 
 watch(paymentOptions, (options) => {
   if (!options.some((option) => option.code === selectedPayment.value)) {
-    selectedPayment.value = 'stripe'
+    selectedPayment.value = 'stripe_held'
   }
+})
+
+// Both Stripe choices speak to the server as one method; what tells them apart
+// is the payPath. A restored 'stripe' from an older session is not in the
+// options and so resets to 'stripe_held' above — no bespoke migration.
+const paymentMethod = computed(() => (selectedPayment.value.startsWith('stripe') ? 'stripe' : selectedPayment.value))
+const payPath = computed(() =>
+  selectedPayment.value === 'stripe_held'
+    ? 'held'
+    : selectedPayment.value === 'stripe_instalments'
+      ? 'instalments'
+      : null
+)
+
+/**
+ * An online attempt that was declined, left incomplete, or abandoned. Shown as
+ * an inline notice on the payment step so the customer reads "not paid, try
+ * another way" where the other methods are, instead of being dropped onto an
+ * empty page. Cleared the moment they change method or press confirm again.
+ */
+const paymentNotCompleted = ref(false)
+watch(selectedPayment, () => {
+  paymentNotCompleted.value = false
 })
 
 watch([selectedShipping, purchaseCart], refreshTotals, { deep: true })
@@ -462,7 +492,7 @@ const city = ref('')
  * this once an order is truly on its way; a failed one keeps it.
  */
 const CHECKOUT_STORE = 'vitesse.checkout.v1'
-const pendingRestore: { shipping: string | null; payment: 'stripe' | 'paypal' | 'cod' | 'in_store' | null } = {
+const pendingRestore: { shipping: string | null; payment: PaymentChoice | null } = {
   shipping: null,
   payment: null,
 }
@@ -586,7 +616,10 @@ const purchaseRequest = computed(() => ({
     methodCode: selectedShipping.value,
     destination: { country: destination.country, postalCode: destination.postalCode },
   },
-  paymentMethod: selectedPayment.value,
+  paymentMethod: paymentMethod.value,
+  // Part of the request, so the fingerprint below mints a fresh key when the
+  // customer switches held ↔ instalments; omitted entirely for cod/in_store.
+  ...(payPath.value ? { payPath: payPath.value } : {}),
   locale: locale.value,
   email: email.value,
   firstName: firstName.value.trim(),
@@ -654,6 +687,7 @@ async function submit(): Promise<void> {
   refreshPurchaseKey()
   submitting.value = true
   error.value = null
+  paymentNotCompleted.value = false
 
   try {
     const result = await $fetch<{
@@ -708,7 +742,12 @@ function failed(err: unknown): void {
   const data = apiError(err)
   // A line that left the catalogue since the totals were read goes by name,
   // and a stored promo code the server cannot read is dropped, and said so.
-  if (!correctBasket(err)) error.value = apiErrorMessage(err, t, locale.value)
+  if (!correctBasket(err)) {
+    error.value = apiErrorMessage(err, t, locale.value)
+    // An unexplained payment failure (a decline, a 5xx) — not a closed attempt,
+    // which has its own message and recovery below. Offer the other methods.
+    if (data.messageKey !== 'errors.order_closed') paymentNotCompleted.value = true
+  }
   // A direct purchase's code that ran out between pricing and placing: no order
   // was written, the totals are asked again without it, and the customer reads
   // why beside the button — the new total is on screen before any money moves.
@@ -808,8 +847,22 @@ function abandonPayPal(err: unknown): void {
     failed(err)
     return
   }
+  // A plain cancel (the customer closed PayPal): no error to report, but the
+  // payment did not complete — say so, with the methods back in reach.
+  paymentNotCompleted.value = true
   captchaToken.value = ''
   captcha.value?.reset()
+}
+
+/**
+ * Back to the form from the mounted Stripe form, without losing the order.
+ * The embedded iframe is torn down, but the order and its purchase key survive,
+ * so a retry resolves to the same order; the notice invites another method.
+ */
+function changePaymentMethod(): void {
+  embedded.value?.destroy()
+  embedded.value = null
+  paymentNotCompleted.value = true
 }
 
 // The embedded form holds an iframe; leaving the page without destroying it
@@ -890,6 +943,14 @@ useSeoMeta({ title: () => t('checkout.title'), robots: 'noindex' })
            beside it invites the customer to edit an order already priced. -->
       <div v-else-if="embedded" class="mt-8">
         <div ref="stripeContainer" />
+        <!-- A way back without losing the order: tear down the embedded form,
+             keep the order and its purchase key, and return to the step with
+             the other methods (paymentNotCompleted drives the notice there). -->
+        <div class="mx-auto mt-4 max-w-md">
+          <button type="button" class="btn-secondary w-full" data-testid="change-payment-method" @click="changePaymentMethod">
+            {{ $t('checkout.change_payment_method') }}
+          </button>
+        </div>
       </div>
 
       <!-- Same rule for the PayPal buttons: the order is placed and priced, so
@@ -1107,13 +1168,29 @@ useSeoMeta({ title: () => t('checkout.title'), robots: 'noindex' })
 
           <section v-if="selectedShipping">
             <h2 class="font-display text-lg font-bold text-content-strong">3. {{ $t('checkout.payment') }}</h2>
+            <!-- An online attempt that did not complete: said here, right above
+                 the methods, so the alternatives are the obvious next move. -->
+            <div
+              v-if="paymentNotCompleted"
+              role="status"
+              data-testid="payment-not-completed"
+              class="mt-3 rounded-xl border border-warning bg-warning-subtle p-3 text-sm text-warning"
+            >
+              {{ $t('checkout.payment_not_completed') }}
+            </div>
             <ul class="mt-4 space-y-2">
               <li v-for="option in paymentOptions" :key="option.code">
                 <label
                   class="flex cursor-pointer items-start gap-3 rounded-xl border p-3"
                   :class="selectedPayment === option.code ? 'border-accent bg-accent-subtle' : 'border-surface-border'"
                 >
-                  <input v-model="selectedPayment" type="radio" :value="option.code" class="mt-1 accent-accent" />
+                  <input
+                    v-model="selectedPayment"
+                    type="radio"
+                    :value="option.code"
+                    :data-testid="`pay-${option.code.replace('stripe_', '').replace(/_/g, '-')}`"
+                    class="mt-1 accent-accent"
+                  />
                   <span class="flex-1">
                     <span class="block font-medium text-content-strong">{{ option.label }}</span>
                     <span class="mt-0.5 block text-sm text-content-muted">{{ option.desc }}</span>
