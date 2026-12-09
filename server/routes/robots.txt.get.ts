@@ -20,16 +20,18 @@ import { defineEventHandler, setResponseHeader } from 'h3'
 import { LOCALES, PRIMARY_DOMAIN } from '../../shared/locales'
 
 /**
- * The owner's line: information yes, content harvesting no.
+ * The owner's line (2026-12-09): let the AI tools in.
  *
- * Answer agents fetch a page to answer one customer's question and send that
- * customer here — they are welcome everywhere a search engine is. Training
- * crawlers pull the site wholesale into model-training corpora and send
- * nobody — they are refused. Ordinary Googlebot is governed by neither list:
- * search and AI Overviews keep full access; Google-Extended below only
- * controls Gemini TRAINING.
+ * Every AI crawler is welcomed by name — the answer agents that fetch a page to
+ * answer one customer and link back here, AND the broader AI crawlers that were
+ * once refused as training harvesters. A shop that wants to be found and
+ * recommended by AI assistants has to be readable by all of them, so none is
+ * blocked; only the private paths below stay out, for everyone. Ordinary
+ * Googlebot keeps full search and AI-Overviews access through the wildcard rule,
+ * and Google-Extended here no longer blocks Gemini grounding.
  */
-const ANSWER_AGENTS = [
+const AI_AGENTS = [
+  // Answer agents: fetch a page to answer one customer and link back here.
   'OAI-SearchBot',
   'ChatGPT-User',
   'Claude-User',
@@ -41,9 +43,7 @@ const ANSWER_AGENTS = [
   'YouBot',
   'Amazonbot',
   'Bingbot',
-]
-
-const TRAINING_CRAWLERS = [
+  // Broader AI crawlers, now welcomed too for maximum AI discoverability.
   'GPTBot',
   'ClaudeBot',
   'anthropic-ai',
@@ -92,15 +92,10 @@ export default defineEventHandler((event) => {
   const lines: string[] = []
 
   // A named group REPLACES the wildcard group for that agent, so the private
-  // paths are repeated in each rather than inherited.
-  for (const agent of ANSWER_AGENTS) {
+  // paths are repeated in each rather than inherited. Every AI crawler is
+  // allowed everywhere a search engine is; only the private paths stay out.
+  for (const agent of AI_AGENTS) {
     lines.push(`User-agent: ${agent}`, 'Allow: /', ...disallow, '')
-  }
-
-  // Refused wholesale: the machine-readable summary at /llms.txt is the
-  // information channel; the site's editorial content is not training data.
-  for (const agent of TRAINING_CRAWLERS) {
-    lines.push(`User-agent: ${agent}`, 'Disallow: /', '')
   }
 
   lines.push('User-agent: *', 'Allow: /', ...disallow, '')
