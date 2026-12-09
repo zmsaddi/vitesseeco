@@ -84,17 +84,20 @@ const busy = ref(false)
 const refundPrompt = ref(false)
 const error = ref<string | null>(null)
 
-async function patch(body: Record<string, unknown>): Promise<void> {
+/** Resolves true when the server accepted the change, false when it refused. */
+async function patch(body: Record<string, unknown>): Promise<boolean> {
   busy.value = true
   error.value = null
   try {
     await $fetch<unknown>(`/api/admin/orders/${orderNumber.value}`, { method: 'PATCH', body })
     await refresh()
+    return true
   } catch (err: unknown) {
     error.value = apiErrorMessage(err, t, locale.value)
     // A refusal usually means the order moved under the page (a payment, a
     // sweep): show what it is now, so the next click is not made on a ghost.
     await refresh().catch(() => {})
+    return false
   } finally {
     busy.value = false
   }
@@ -111,8 +114,10 @@ function onNext(next: string): void {
 
 async function confirmRefund(): Promise<void> {
   if (!order.value) return
-  await patch({ status: 'cancelled', expectedStatus: order.value.status, acknowledgeRefund: true })
-  refundPrompt.value = false
+  // Closed only on success: a refusal leaves the prompt up beside its error.
+  if (await patch({ status: 'cancelled', expectedStatus: order.value.status, acknowledgeRefund: true })) {
+    refundPrompt.value = false
+  }
 }
 
 /** What this order can become next, mirroring the server's transition table. */

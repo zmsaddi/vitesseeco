@@ -146,3 +146,19 @@ test('cancelling a paid order warns of the refund and sends nothing until acknow
   await expect.poll(() => patches).toEqual([{ status: 'cancelled', expectedStatus: 'paid', acknowledgeRefund: true }])
   await expect(page.getByTestId('refund-prompt')).toHaveCount(0)
 })
+
+test('a refused refund-acknowledged cancel leaves the prompt open beside the error', async ({ page }) => {
+  current = order('paid', { paidAt: new Date().toISOString() })
+  await openOrder(page)
+  await page.route('**/api/admin/orders/**', (route) =>
+    route.request().method() === 'PATCH'
+      ? route.fulfill({ status: 409, json: { code: 'INVALID_STATE_TRANSITION', messageKey: 'errors.generic' } })
+      : route.fallback()
+  )
+
+  await page.getByTestId('next-cancelled').click()
+  await page.getByTestId('refund-confirm').click()
+  await expect(page.getByRole('alert').filter({ hasNot: page.getByTestId('refund-confirm') })).toBeVisible()
+  await expect(page.getByTestId('refund-prompt')).toBeVisible()
+  await expect(page.getByTestId('refund-confirm')).toBeEnabled()
+})
