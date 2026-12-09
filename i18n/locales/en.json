@@ -448,6 +448,8 @@
     "view_product": "View product"
   },
   "confirmation": {
+    "authorized_body": "We'll confirm your order shortly. Nothing has been charged yet — the amount is only held.",
+    "authorized_title": "Order reserved",
     "checking": "Checking your payment…",
     "failed_body": "Nothing was charged. Your basket is saved — you can try again whenever you like.",
     "failed_title": "The payment did not go through",

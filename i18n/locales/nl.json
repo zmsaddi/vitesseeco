@@ -448,6 +448,8 @@
     "view_product": "Bekijk product"
   },
   "confirmation": {
+    "authorized_body": "We bevestigen uw bestelling binnenkort. Er is nog niets afgeschreven — het bedrag is alleen geblokkeerd.",
+    "authorized_title": "Bestelling gereserveerd",
     "checking": "Betaling controleren…",
     "failed_body": "Er is niets afgeschreven. Uw winkelmand is bewaard — u kunt het opnieuw proberen wanneer u wilt.",
     "failed_title": "De betaling is niet gelukt",

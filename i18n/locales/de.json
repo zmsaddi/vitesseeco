@@ -448,6 +448,8 @@
     "view_product": "Zum Produkt"
   },
   "confirmation": {
+    "authorized_body": "Wir bestätigen Ihre Bestellung in Kürze. Es wurde noch nichts abgebucht — der Betrag ist nur reserviert.",
+    "authorized_title": "Bestellung reserviert",
     "checking": "Zahlung wird geprüft…",
     "failed_body": "Es wurde nichts abgebucht. Ihr Warenkorb bleibt erhalten — Sie können es jederzeit erneut versuchen.",
     "failed_title": "Die Zahlung war nicht erfolgreich",

@@ -448,6 +448,8 @@
     "view_product": "Ver la ficha"
   },
   "confirmation": {
+    "authorized_body": "Confirmaremos su pedido en breve. Todavía no se ha cobrado nada; el importe solo está retenido.",
+    "authorized_title": "Pedido reservado",
     "checking": "Comprobando el pago…",
     "failed_body": "No se ha cobrado nada. Su cesta se ha conservado — puede intentarlo de nuevo cuando quiera.",
     "failed_title": "El pago no se ha completado",

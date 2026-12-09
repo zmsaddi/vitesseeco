@@ -448,6 +448,8 @@
     "view_product": "Voir la fiche"
   },
   "confirmation": {
+    "authorized_body": "Nous confirmerons votre commande sous peu. Aucun montant n'a été débité ; il est seulement bloqué.",
+    "authorized_title": "Commande réservée",
     "checking": "Vérification du paiement…",
     "failed_body": "Aucun montant n'a été prélevé. Votre panier est conservé — vous pouvez réessayer quand vous voulez.",
     "failed_title": "Le paiement n'a pas abouti",
