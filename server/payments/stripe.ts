@@ -80,6 +80,12 @@ export interface CreateSessionInput {
   customerEmail: string
   shippingCountry: string
   returnUrl: string
+  /**
+   * `manual` only authorizes the card and holds the funds until we capture or
+   * void them; `automatic` (the default) charges at once. Stripe hides pay-later
+   * methods such as Klarna from a manual session, which is intended.
+   */
+  capture?: 'manual' | 'automatic'
 }
 
 /**
@@ -173,6 +179,7 @@ export async function createCheckoutSession(input: CreateSessionInput): Promise<
       client_reference_id: input.orderNumber,
       metadata: { orderNumber: input.orderNumber, orderId: input.orderId },
       payment_intent_data: {
+        capture_method: input.capture ?? 'automatic',
         metadata: { orderNumber: input.orderNumber },
         description: `Vitesse Eco ${input.orderNumber}`,
       },
@@ -196,6 +203,29 @@ export async function createCheckoutSession(input: CreateSessionInput): Promise<
   }
 
   return { clientSecret: session.client_secret, sessionId: session.id, expiresAt: new Date(session.expires_at * 1000) }
+}
+
+/**
+ * Capture a held (manual-capture) PaymentIntent, taking the money.
+ *
+ * Takes the Stripe PaymentIntent id, not an order number — the adapter does no
+ * database lookups. The caller supplies the idempotency key (e.g.
+ * `capture:<orderNumber>`) so a retried click never captures twice.
+ */
+export async function capturePaymentIntent(paymentIntentId: string, idempotencyKey: string): Promise<{ status: string }> {
+  const intent = await stripe().paymentIntents.capture(paymentIntentId, {}, { idempotencyKey })
+  return { status: intent.status }
+}
+
+/**
+ * Void a held PaymentIntent, releasing the authorization without charging.
+ *
+ * Same contract as capturePaymentIntent: PaymentIntent id in, caller-supplied
+ * idempotency key (e.g. `void:<orderNumber>`).
+ */
+export async function voidPaymentIntent(paymentIntentId: string, idempotencyKey: string): Promise<{ status: string }> {
+  const intent = await stripe().paymentIntents.cancel(paymentIntentId, {}, { idempotencyKey })
+  return { status: intent.status }
 }
 
 /**
