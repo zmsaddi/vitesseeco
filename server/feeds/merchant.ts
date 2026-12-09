@@ -237,6 +237,7 @@ export async function buildMerchantFeed(locale: FeedLocale): Promise<BuiltFeed> 
       .join('')
   const shippingXml: Record<ShippingClass, string> = {
     bulky: shippingXmlFor('bulky'),
+    heavy: shippingXmlFor('heavy'),
     parcel: shippingXmlFor('parcel'),
   }
 
