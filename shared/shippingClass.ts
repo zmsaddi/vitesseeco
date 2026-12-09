@@ -10,31 +10,41 @@
  * So a product carries a class, and so does a shipping method:
  *
  *  - `bulky`  the default. Bikes and anything else that travels the way bikes do.
- *  - `parcel` small enough to post. Its methods are flat per-country rates.
+ *  - `heavy`  big or heavy parts that still post, but not for letter-box money —
+ *             batteries, motors, forks, wheels, fat tyres. A flat mid rate.
+ *  - `parcel` small enough to post cheaply. Flat per-country letter-box rates.
  *
- * A basket is `parcel` only when EVERY line in it is. One bike makes the whole
- * basket bulky, and the tube rides along in the van — never a 4.99 € postage
- * rate quoted for a 1 500 € bike. Store collection serves every class; it is
+ * A basket takes the costliest class present, because one line decides what the
+ * carrier must be: `bulky` > `heavy` > `parcel`. One bike makes the whole basket
+ * bulky and the tube rides along in the van — never a parcel rate quoted for a
+ * 1 500 € bike; one battery makes a basket of small parts `heavy`. An all-parcel
+ * basket, and only that, is `parcel`. Store collection serves every class; it is
  * decided where the methods are filtered, not here.
  *
  * A missing or unknown value reads as `bulky`: a product nobody classified must
  * not become eligible for a cheap rate it was never priced for.
  */
 
-export const SHIPPING_CLASSES = ['bulky', 'parcel'] as const
+export const SHIPPING_CLASSES = ['bulky', 'heavy', 'parcel'] as const
 
 export type ShippingClass = (typeof SHIPPING_CLASSES)[number]
 
 export const DEFAULT_SHIPPING_CLASS: ShippingClass = 'bulky'
 
 export function toShippingClass(value: unknown): ShippingClass {
-  return value === 'parcel' ? 'parcel' : DEFAULT_SHIPPING_CLASS
+  if (value === 'parcel') return 'parcel'
+  if (value === 'heavy') return 'heavy'
+  return DEFAULT_SHIPPING_CLASS
 }
 
 /**
- * The class of a whole basket. An empty basket is bulky — there is nothing in
- * it to justify the parcel rate.
+ * The class of a whole basket: the costliest class any line carries, so the
+ * carrier a single line demands is the one the basket is quoted. An empty basket
+ * is bulky — there is nothing in it to justify a cheaper rate.
  */
 export function basketShippingClass(classes: readonly ShippingClass[]): ShippingClass {
-  return classes.length > 0 && classes.every((entry) => entry === 'parcel') ? 'parcel' : 'bulky'
+  if (classes.length === 0) return DEFAULT_SHIPPING_CLASS
+  if (classes.some((entry) => entry === 'bulky')) return 'bulky'
+  if (classes.some((entry) => entry === 'heavy')) return 'heavy'
+  return 'parcel'
 }

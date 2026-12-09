@@ -110,6 +110,6 @@ describe('the fixture catalogue answers in the shape the real queries project', 
       shipping: Array<{ code: string; shippingClass?: string }>
     }
     expect(terms.shipping.length).toBeGreaterThan(0)
-    for (const method of terms.shipping) expect(method.shippingClass, method.code).toMatch(/^(bulky|parcel)$/)
+    for (const method of terms.shipping) expect(method.shippingClass, method.code).toMatch(/^(bulky|heavy|parcel)$/)
   })
 })

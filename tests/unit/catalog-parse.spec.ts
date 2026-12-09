@@ -298,6 +298,7 @@ describe('parseShippingMethod', () => {
   it('reads a method with no class as bulky, so postage is never offered by accident', () => {
     expect(parseShippingMethod(METHOD, 'fr')?.shippingClass).toBe('bulky')
     expect(parseShippingMethod({ ...METHOD, shippingClass: 'parcel' }, 'fr')?.shippingClass).toBe('parcel')
+    expect(parseShippingMethod({ ...METHOD, shippingClass: 'heavy' }, 'fr')?.shippingClass).toBe('heavy')
     expect(parseShippingMethod({ ...METHOD, shippingClass: 'pallet' }, 'fr')?.shippingClass).toBe('bulky')
   })
 })
@@ -530,18 +531,24 @@ describe('field shapes taken from the live dataset', () => {
 })
 
 describe('shipping class', () => {
-  it('reads anything but an explicit parcel as bulky', () => {
+  it('reads the known classes and anything else as bulky', () => {
     expect(toShippingClass('parcel')).toBe('parcel')
+    expect(toShippingClass('heavy')).toBe('heavy')
     expect(toShippingClass('bulky')).toBe('bulky')
     expect(toShippingClass(undefined)).toBe('bulky')
     expect(toShippingClass(null)).toBe('bulky')
     expect(toShippingClass('PARCEL')).toBe('bulky')
+    expect(toShippingClass('pallet')).toBe('bulky')
   })
 
-  it('makes a basket a parcel only when every line is one', () => {
+  it('gives a basket the costliest class any line carries: bulky > heavy > parcel', () => {
     expect(basketShippingClass(['parcel', 'parcel'])).toBe('parcel')
+    expect(basketShippingClass(['heavy', 'heavy'])).toBe('heavy')
+    // A battery among small parts makes the whole basket heavy.
+    expect(basketShippingClass(['parcel', 'heavy'])).toBe('heavy')
     // One bike and the tube rides in the van: never postage quoted for a bike.
     expect(basketShippingClass(['parcel', 'bulky'])).toBe('bulky')
+    expect(basketShippingClass(['heavy', 'bulky'])).toBe('bulky')
     expect(basketShippingClass([])).toBe('bulky')
   })
 
