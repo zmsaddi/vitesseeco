@@ -1,9 +1,11 @@
 /**
  * The held-payment mapping of the confirmation page's status endpoint.
  *
- * The endpoint is driven through its real handler (`defineRoute` is the
- * production wrapper, left unmocked); only its two outside reads are replaced —
- * the order lookup and Stripe. What is asserted is the mapping branches:
+ * The endpoint is driven through its real handler: `defineRoute` is mocked to
+ * an identity wrapper (returns the route untouched) so the production handler
+ * runs exactly as written, minus the access/rate-limit/zod layer the mapping
+ * does not depend on; only its two outside reads are replaced — the order
+ * lookup and Stripe. What is asserted is the mapping branches:
  *  - our row says `authorized`  -> `authorized` (before the paid catch-all),
  *  - complete + unpaid + intent in requires_capture -> `authorized`,
  *  - complete + unpaid + no capturable intent       -> `processing`.
