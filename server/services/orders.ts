@@ -740,3 +740,11 @@ export async function recordPayPalCapture(orderNumber: string, captureId: string
     .where(eq(orders.orderNumber, orderNumber))
 }
 
+/** The authorization id is what a later capture or void is issued against. */
+export async function recordPayPalAuthorization(orderNumber: string, authorizationId: string): Promise<void> {
+  await db()
+    .update(orders)
+    .set({ paypalAuthorizationId: authorizationId, updatedAt: new Date() })
+    .where(eq(orders.orderNumber, orderNumber))
+}
+

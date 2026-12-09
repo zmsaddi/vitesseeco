@@ -146,7 +146,9 @@ export async function createPayPalOrder(input: CreatePayPalOrderInput): Promise<
     method: 'POST',
     requestId: `create:${input.orderNumber}`,
     body: {
-      intent: 'CAPTURE',
+      // AUTHORIZE, not CAPTURE: the payer's approval places a hold, and the
+      // money is taken later (owner confirmation) or the hold is voided.
+      intent: 'AUTHORIZE',
       purchase_units: [
         {
           reference_id: input.orderNumber,
@@ -178,7 +180,10 @@ interface RawPayPalOrder {
   purchase_units?: Array<{
     invoice_id?: string
     amount?: { currency_code?: string; value?: string }
-    payments?: { captures?: Array<{ id?: string; status?: string }> }
+    payments?: {
+      captures?: Array<{ id?: string; status?: string }>
+      authorizations?: Array<{ id?: string; status?: string }>
+    }
   }>
   create_time?: string
   update_time?: string
@@ -192,6 +197,10 @@ export interface PayPalOrderState {
   captureId: string | null
   /** The capture's own status — COMPLETED, PENDING, DECLINED, REFUNDED… */
   captureStatus: string | null
+  /** The authorization placed under an authorize-then-capture order, if any. */
+  authorizationId: string | null
+  /** The authorization's own status — CREATED, CAPTURED, VOIDED, DENIED, PENDING… */
+  authorizationStatus: string | null
   /** When PayPal created the order (ISO 8601). */
   createTime: string | null
   /** When PayPal last changed the order, if it says — an approved, uncaptured order usually does not. */
@@ -208,6 +217,8 @@ export function toState(data: RawPayPalOrder): PayPalOrderState {
     currency: unit?.amount?.currency_code ?? null,
     captureId: unit?.payments?.captures?.[0]?.id ?? null,
     captureStatus: unit?.payments?.captures?.[0]?.status ?? null,
+    authorizationId: unit?.payments?.authorizations?.[0]?.id ?? null,
+    authorizationStatus: unit?.payments?.authorizations?.[0]?.status ?? null,
     createTime: data.create_time ?? null,
     updateTime: data.update_time ?? null,
   }
@@ -261,6 +272,149 @@ export async function capturePayPalOrder(paypalOrderId: string): Promise<PayPalO
     })
   }
   return toState(data)
+}
+
+/**
+ * Authorize an approved order: place a hold on the payer's funds without
+ * taking them. The order moves to COMPLETED and gains an authorization at
+ * purchase_units[0].payments.authorizations[0], which toState reads.
+ *
+ * ORDER_ALREADY_AUTHORIZED is success wearing an error status, like
+ * ORDER_ALREADY_CAPTURED above: a double click or a webhook race placed the
+ * hold on an earlier attempt, and the caller needs the authorization id, not an
+ * exception — so it is answered with a re-read.
+ * (POST /v2/checkout/orders/{id}/authorize — developer.paypal.com Orders v2.)
+ */
+export async function authorizePayPalOrder(paypalOrderId: string): Promise<PayPalOrderState> {
+  const { status, data } = await api<RawPayPalOrder & { details?: Array<{ issue?: string }> }>(
+    `/v2/checkout/orders/${encodeURIComponent(paypalOrderId)}/authorize`,
+    { method: 'POST', requestId: `authorize:${paypalOrderId}` }
+  )
+  if (status >= 400) {
+    const issue = data.details?.[0]?.issue
+    if (issue === 'ORDER_ALREADY_AUTHORIZED') return getPayPalOrder(paypalOrderId)
+    throw new AppError(ERROR_CODES.PAYMENT_PROVIDER_ERROR, {
+      internal: `PayPal authorize ${paypalOrderId} answered ${status}${issue ? ` (${issue})` : ''}`,
+    })
+  }
+  return toState(data)
+}
+
+/** The payments-v2 authorization / capture resource — a flat object, not an order. */
+interface RawPayPalAuthorization {
+  id?: string
+  status?: string
+  invoice_id?: string
+  amount?: { currency_code?: string; value?: string }
+  links?: Array<{ href?: string; rel?: string; method?: string }>
+  create_time?: string
+  update_time?: string
+}
+
+/** The capture id sits in the authorization's HATEOAS links as /payments/captures/{id}. */
+function captureIdFromLinks(links: RawPayPalAuthorization['links']): string | null {
+  for (const link of links ?? []) {
+    const match = /\/payments\/captures\/([^/?#]+)/.exec(link.href ?? '')
+    if (match) return match[1] ?? null
+  }
+  return null
+}
+
+/** The payments-v2 capture resource read as our order state (captureId/captureStatus). */
+function captureToState(data: RawPayPalAuthorization): PayPalOrderState {
+  return {
+    status: data.status ?? 'UNKNOWN',
+    invoiceId: data.invoice_id ?? null,
+    amountValue: data.amount?.value ?? null,
+    currency: data.amount?.currency_code ?? null,
+    captureId: data.id ?? null,
+    captureStatus: data.status ?? null,
+    authorizationId: null,
+    authorizationStatus: null,
+    createTime: data.create_time ?? null,
+    updateTime: data.update_time ?? null,
+  }
+}
+
+/** The payments-v2 authorization resource read as our order state. */
+function authorizationToState(data: RawPayPalAuthorization): PayPalOrderState {
+  // A CAPTURED (or PARTIALLY_CAPTURED) authorization's money has moved; that is
+  // what a re-read after AUTHORIZATION_ALREADY_CAPTURED must report. The capture
+  // id, when PayPal links one, is recovered from the authorization's links.
+  const captured = data.status === 'CAPTURED' || data.status === 'PARTIALLY_CAPTURED'
+  return {
+    status: data.status ?? 'UNKNOWN',
+    invoiceId: data.invoice_id ?? null,
+    amountValue: data.amount?.value ?? null,
+    currency: data.amount?.currency_code ?? null,
+    captureId: captureIdFromLinks(data.links),
+    captureStatus: captured ? 'COMPLETED' : null,
+    authorizationId: data.id ?? null,
+    authorizationStatus: data.status ?? null,
+    createTime: data.create_time ?? null,
+    updateTime: data.update_time ?? null,
+  }
+}
+
+/** Read an authorization resource (GET /v2/payments/authorizations/{id}). */
+async function getAuthorization(authorizationId: string): Promise<PayPalOrderState> {
+  const { status, data } = await api<RawPayPalAuthorization>(
+    `/v2/payments/authorizations/${encodeURIComponent(authorizationId)}`,
+    { method: 'GET' }
+  )
+  if (status >= 400) {
+    throw new AppError(ERROR_CODES.PAYMENT_PROVIDER_ERROR, {
+      internal: `PayPal getAuthorization ${authorizationId} answered ${status}`,
+    })
+  }
+  return authorizationToState(data)
+}
+
+/**
+ * Capture an authorization — the customer is charged here. Returns the capture
+ * (captureId/captureStatus) the paid flip records.
+ *
+ * AUTHORIZATION_ALREADY_CAPTURED is success wearing an error status: the money
+ * moved on an earlier attempt, and the caller needs the capture, not an
+ * exception — so it is answered with a re-read of the authorization.
+ * (POST /v2/payments/authorizations/{id}/capture — developer.paypal.com Payments v2.)
+ */
+export async function captureAuthorization(authorizationId: string): Promise<PayPalOrderState> {
+  const { status, data } = await api<RawPayPalAuthorization & { details?: Array<{ issue?: string }> }>(
+    `/v2/payments/authorizations/${encodeURIComponent(authorizationId)}/capture`,
+    { method: 'POST', requestId: `auth-capture:${authorizationId}` }
+  )
+  if (status >= 400) {
+    const issue = data.details?.[0]?.issue
+    if (issue === 'AUTHORIZATION_ALREADY_CAPTURED') return getAuthorization(authorizationId)
+    throw new AppError(ERROR_CODES.PAYMENT_PROVIDER_ERROR, {
+      internal: `PayPal capture of authorization ${authorizationId} answered ${status}${issue ? ` (${issue})` : ''}`,
+    })
+  }
+  return captureToState(data)
+}
+
+/**
+ * Void an authorization — release the hold without charging. PayPal answers 204
+ * with no body.
+ *
+ * AUTHORIZATION_VOIDED is tolerated: the hold is already gone (voided earlier,
+ * or expired past its honour period), which is the state void aims at. Every
+ * other failure — including an authorization already captured, which a void
+ * must not swallow — throws.
+ * (POST /v2/payments/authorizations/{id}/void — developer.paypal.com Payments v2.)
+ */
+export async function voidAuthorization(authorizationId: string): Promise<void> {
+  const { status, data } = await api<{ details?: Array<{ issue?: string }> }>(
+    `/v2/payments/authorizations/${encodeURIComponent(authorizationId)}/void`,
+    { method: 'POST', requestId: `void:${authorizationId}` }
+  )
+  if (status < 400) return
+  const issue = data.details?.[0]?.issue
+  if (issue === 'AUTHORIZATION_VOIDED') return
+  throw new AppError(ERROR_CODES.PAYMENT_PROVIDER_ERROR, {
+    internal: `PayPal void of authorization ${authorizationId} answered ${status}${issue ? ` (${issue})` : ''}`,
+  })
 }
 
 /**
@@ -365,6 +519,40 @@ export function captureIdFromWebhook(rawBody: string): string | null {
     }
     if (parsed.event_type === 'PAYMENT.CAPTURE.COMPLETED') return parsed.resource?.id ?? null
     return parsed.resource?.purchase_units?.[0]?.payments?.captures?.[0]?.id ?? null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The authorization a PAYMENT.AUTHORIZATION.CREATED event reports — the webhook
+ * safety net for an approval whose authorize call never reached us. The
+ * authorization resource carries our order number in invoice_id, the id we
+ * capture or void later.
+ */
+export function authorizationFromWebhook(rawBody: string): { orderNumber: string; authorizationId: string } | null {
+  try {
+    const parsed = JSON.parse(rawBody) as { event_type?: string; resource?: { id?: string; invoice_id?: string } }
+    if (parsed.event_type !== 'PAYMENT.AUTHORIZATION.CREATED') return null
+    const orderNumber = parsed.resource?.invoice_id
+    const authorizationId = parsed.resource?.id
+    if (!orderNumber || !authorizationId) return null
+    return { orderNumber, authorizationId }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The order a PAYMENT.AUTHORIZATION.VOIDED event names — PayPal voided the hold
+ * (or it expired past its honour period), so our authorized order is released.
+ * Matched by invoice_id, like the capture events.
+ */
+export function voidedOrderNumberFromWebhook(rawBody: string): string | null {
+  try {
+    const parsed = JSON.parse(rawBody) as { event_type?: string; resource?: { invoice_id?: string } }
+    if (parsed.event_type !== 'PAYMENT.AUTHORIZATION.VOIDED') return null
+    return parsed.resource?.invoice_id ?? null
   } catch {
     return null
   }

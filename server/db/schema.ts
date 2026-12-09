@@ -258,6 +258,13 @@ export const orders = pgTable(
      */
     paypalOrderId: text('paypal_order_id'),
     paypalCaptureId: text('paypal_capture_id'),
+    /**
+     * The PayPal authorization behind an authorize-then-capture order — the hold
+     * placed at approval, captured later by the owner or voided. Bridge column,
+     * like the two above: it stops being written when the bridge goes, but the
+     * rows that carry it stay readable.
+     */
+    paypalAuthorizationId: text('paypal_authorization_id'),
 
     trackingNumber: text('tracking_number'),
     carrier: text('carrier'),

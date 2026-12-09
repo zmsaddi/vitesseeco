@@ -99,12 +99,12 @@ server/
   api/        43 routes, each declaring access + rate limit via defineRoute
   routes/     10 machine files: sitemap, robots, llms.txt, 4 feeds, catalog.csv, blog.xml
   catalog/    Sanity reads: cached, token-gated — or the committed fixture catalogue under CATALOG_SOURCE=fixture (test rigs only)
-  db/         Drizzle schema + 2 migration files
+  db/         Drizzle schema + 4 migration files
   payments/   adapter registry — cod · in_store · stripe · paypal (a TEMPORARY direct bridge while Stripe's own PayPal support awaits activation; removal recipe in server/payments/paypal.ts)
   security/   handler, session, crypto, rateLimit, request, headers, captcha
   services/   orders · pricing · stock · promo · orderState · audit · maintenance
 shared/       used by BOTH sides: money, locales, markets, schemas, errors, organisation, campaign (the home page's running promotion and the pure rule for what it may claim)
-tests/        24 unit files · 11 integration files · 5 browser gates · Playwright candidate specs (e2e/playwright/)
+tests/        28 unit files · 14 integration files · 5 browser gates · Playwright candidate specs (e2e/playwright/)
 scripts/      14 gate and tooling scripts
 cms/          Sanity Studio — its own app, excluded from the Vercel build
 ```

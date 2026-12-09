@@ -20,8 +20,15 @@ import { sql } from 'drizzle-orm'
 import { db } from '../../db/client'
 import { webhookEvents } from '../../db/schema'
 import { claimWebhookEvent } from '../../services/webhookClaims'
-import { captureIdFromWebhook, paypalConfigured, verifyPayPalWebhook, paidOrderNumberFromWebhook } from '../../payments/paypal'
-import { transitionOrder } from '../../services/orders'
+import {
+  authorizationFromWebhook,
+  captureIdFromWebhook,
+  paidOrderNumberFromWebhook,
+  paypalConfigured,
+  verifyPayPalWebhook,
+  voidedOrderNumberFromWebhook,
+} from '../../payments/paypal'
+import { confirmAndCapture, markOrderAuthorized, recordPayPalAuthorization, releaseAuthorizedHold } from '../../services/orders'
 import { notifyOrder, reportPaymentOnClosedOrder } from '../../services/notify'
 import { applyApiHeaders } from '../../security/headers'
 import { toAppError } from '../../../shared/errors'
@@ -83,33 +90,7 @@ export default defineEventHandler(async (event) => {
   const recordId = claim.id
 
   try {
-    const orderNumber = paidOrderNumberFromWebhook(rawBody)
-    if (orderNumber) {
-      try {
-        // Idempotent against the capture endpoint: whoever flips first wins,
-        // the other updates nothing and settles nothing.
-        const moved = await transitionOrder(orderNumber, 'paid', { expectFrom: 'awaiting_payment' })
-        if (moved.changed) {
-          await notifyOrder(orderNumber, 'paid')
-        } else if (moved.from === 'cancelled') {
-          // Captured, but the order closed first. The capture endpoint reports
-          // the same payment under the same capture id, so the owner hears of
-          // it once whichever path sees it first.
-          await reportPaymentOnClosedOrder({
-            orderNumber,
-            provider: 'paypal',
-            reference: captureIdFromWebhook(rawBody),
-            status: moved.from,
-          })
-        }
-      } catch (error) {
-        const appError = toAppError(error)
-        if (appError.code !== 'NOT_FOUND') throw error
-        // Not ours, or a sandbox event against production. Nothing to do, and
-        // nothing worth failing the delivery over — same rule as Stripe's.
-        console.warn(`[webhook] paypal event for unknown order ${orderNumber}`)
-      }
-    }
+    await handlePaypalEvent(eventType, rawBody)
     await db()
       .update(webhookEvents)
       .set({ status: 'processed', processedAt: new Date() })
@@ -123,8 +104,82 @@ export default defineEventHandler(async (event) => {
       .set({ status: 'failed', error: (appError.internal ?? appError.message).slice(0, 1000) })
       .where(sql`${webhookEvents.id} = ${recordId}`)
     // A 500 asks PayPal to retry, and the retry claims the failed record again;
-    // the capture transition is idempotent, so a re-run finishes what failed.
+    // every transition below is idempotent, so a re-run finishes what failed.
     setResponseStatus(event, 500)
     return { received: false }
   }
 })
+
+/**
+ * Act on the one event of each kind that moves an order. Authorize-then-capture
+ * reaches `paid` from `authorized`, never straight from `awaiting_payment`, so
+ * the paid flip is `confirmAndCapture`, not the old
+ * `transitionOrder('paid',{expectFrom:'awaiting_payment'})`. Everything is
+ * forward-only and idempotent, so a redelivery changes nothing.
+ */
+async function handlePaypalEvent(eventType: string | undefined, rawBody: string): Promise<void> {
+  if (eventType === 'PAYMENT.CAPTURE.COMPLETED') {
+    const orderNumber = paidOrderNumberFromWebhook(rawBody)
+    if (!orderNumber) return
+    await forOurOrder(orderNumber, async () => {
+      // A captured PayPal order was authorized first. Idempotent against the
+      // owner's capture: whoever flips first wins, the other settles nothing.
+      const moved = await confirmAndCapture(orderNumber)
+      if (moved.changed) {
+        await notifyOrder(orderNumber, 'paid')
+      } else if (moved.from === 'cancelled') {
+        // Captured, but the order closed first. The owner must hear of it once.
+        await reportPaymentOnClosedOrder({
+          orderNumber,
+          provider: 'paypal',
+          reference: captureIdFromWebhook(rawBody),
+          status: moved.from,
+        })
+      }
+    })
+    return
+  }
+
+  if (eventType === 'PAYMENT.AUTHORIZATION.CREATED') {
+    const created = authorizationFromWebhook(rawBody)
+    if (!created) return
+    await forOurOrder(created.orderNumber, async () => {
+      // Safety net for an approval whose authorize call never reached us: record
+      // the id and move the order, as the approve route would have.
+      // markOrderAuthorized only moves an order still awaiting payment.
+      await recordPayPalAuthorization(created.orderNumber, created.authorizationId)
+      await markOrderAuthorized(created.orderNumber, { window: 'paypal' })
+    })
+    return
+  }
+
+  if (eventType === 'PAYMENT.AUTHORIZATION.VOIDED') {
+    const orderNumber = voidedOrderNumberFromWebhook(rawBody)
+    if (!orderNumber) return
+    await forOurOrder(orderNumber, async () => {
+      // PayPal released the hold (voided, or expired past its honour period):
+      // the order is cancelled and its stock hold released. `authorized` never
+      // decremented on_hand, so nothing is restocked.
+      await releaseAuthorizedHold(orderNumber)
+    })
+    return
+  }
+
+  // Every other event — approvals, refunds, disputes — is acknowledged and left
+  // to the admin and the sweep.
+}
+
+/**
+ * Run an order transition, tolerating an order this deployment does not know —
+ * not ours, or a sandbox event against production. Nothing worth failing the
+ * delivery over, the same rule the Stripe receiver follows.
+ */
+async function forOurOrder(orderNumber: string, work: () => Promise<void>): Promise<void> {
+  try {
+    await work()
+  } catch (error) {
+    const appError = toAppError(error)
+    if (appError.code !== 'NOT_FOUND') throw error
+    console.warn(`[webhook] paypal event for unknown order ${orderNumber}`)
+  }
+}
