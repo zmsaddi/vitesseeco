@@ -27,6 +27,7 @@ import {
   confirmAndCapture,
   findOrderByStripeSession,
   markOrderAuthorized,
+  noteOnOrder,
   releaseAuthorizedHold,
   transitionOrder,
 } from '../../services/orders'
@@ -203,6 +204,16 @@ async function applyHeldOutcome(
       // authorized and stretch its stock hold to the card window (7 days).
       // The owner is told it is held; the capture, and the paid notification, come later.
       const moved = await markOrderAuthorized(orderNumber, { window: 'card' })
+      if (moved.changed && moved.hold === 'short') {
+        // The money is held at Stripe but the units are gone — an oversell to
+        // settle by hand, said where the owner looks. Never refused: the hold is real.
+        console.warn(`[stripe] ${orderNumber} authorized but its stock was no longer free`)
+        await noteOnOrder(
+          orderNumber,
+          `ATTENTION : autorisation carte placée (${paymentIntentId(stripeEvent)}) mais le stock n'est plus libre. ` +
+            `Ne pas annuler : si l'encaissement est confirmé, la commande sera payée sans stock — à régler à la main.`
+        ).catch((error: unknown) => console.error(`[stripe] ${orderNumber}: could not note the authorized oversell`, error))
+      }
       if (moved.changed) await notifyOrder(orderNumber, 'held')
       break
     }

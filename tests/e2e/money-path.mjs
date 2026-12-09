@@ -250,11 +250,24 @@ assert(afterPay?.status === 'paid', `order is paid (${afterPay?.status})`)
 assert(afterPay?.on_hand === startOnHand - 2, `THE SHELF DROPPED: on_hand ${startOnHand} → ${afterPay?.on_hand}`)
 
 console.log('\n7. The order is cancelled and the bikes come back')
-const cancel = await call('admin', `/api/admin/orders/${orderNumber}`, {
+// A paid order cannot be cancelled by accident: the bare cancel is refused
+// until the admin acknowledges that a refund is owed (it records the debt,
+// it never issues the refund).
+const bareCancel = await call('admin', `/api/admin/orders/${orderNumber}`, {
   method: 'PATCH',
   body: JSON.stringify({ status: 'cancelled' }),
 })
-assert(cancel.status === 200, 'admin cancelled the paid order', JSON.stringify(cancel.body).slice(0, 160))
+assert(bareCancel.status === 409, `a bare cancel of a paid order is refused (${bareCancel.status})`)
+assert(
+  bareCancel.body?.data?.messageKey === 'admin.refund_acknowledgement_required',
+  `refusal says a refund acknowledgement is required (${JSON.stringify(bareCancel.body).slice(0, 160)})`
+)
+
+const cancel = await call('admin', `/api/admin/orders/${orderNumber}`, {
+  method: 'PATCH',
+  body: JSON.stringify({ status: 'cancelled', acknowledgeRefund: true }),
+})
+assert(cancel.status === 200, 'admin cancelled the paid order with the refund acknowledged', JSON.stringify(cancel.body).slice(0, 160))
 
 const { rows: [afterCancel] } = await db.query(
   `SELECT o.status, i.on_hand FROM orders o, inventory i
@@ -263,6 +276,12 @@ const { rows: [afterCancel] } = await db.query(
 )
 assert(afterCancel?.status === 'cancelled', `order is cancelled (${afterCancel?.status})`)
 assert(afterCancel?.on_hand === startOnHand, `RESTOCKED: on_hand back to ${afterCancel?.on_hand}`)
+
+const { rows: refundOwed } = await db.query(
+  `SELECT 1 FROM audit_log WHERE action = 'order.cancelled_refund_owed' AND resource_type = 'order' AND resource_id = $1`,
+  [orderNumber]
+)
+assert(refundOwed.length === 1, `a refund-owed audit row was recorded (${refundOwed.length})`)
 
 console.log('\n8. Another customer cannot read this order')
 let thief = await call('thief', '/api/auth/register', {

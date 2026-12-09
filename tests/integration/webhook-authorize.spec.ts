@@ -110,6 +110,38 @@ describe.skipIf(!hasDatabase)('the Stripe webhook, manual-capture lifecycle', ()
     expect(await holdExpiry(orderId)).toBeGreaterThan(Date.now() + 6 * DAY_MS)
   })
 
+  it('an authorize landing after the hold lapsed and the units were sold still authorizes, and leaves the owner an oversell note', async () => {
+    const { orderId, orderNumber } = await orderHolding(2)
+    await testDb().execute(
+      sql`UPDATE stock_reservations SET expires_at = now() - interval '1 hour' WHERE order_id = ${orderId}`
+    )
+    // Another checkout takes what the lapsed hold had protected: 9 of 10 held, 1 free, 2 needed.
+    const otherId = await seedOrder({ status: 'awaiting_payment' })
+    await inTransaction((tx) => reserveStock(tx, otherId, [{ productId: BIKE, quantity: 9 }]))
+
+    await applyStripeEvent(capturable(orderNumber, 'pi_short_1'))
+
+    expect(await statusOf(orderNumber)).toBe('authorized')
+    const rows = await testDb().execute<{ admin_notes: string | null }>(
+      sql`SELECT admin_notes FROM orders WHERE order_number = ${orderNumber}`
+    )
+    const notes = rows.rows[0]?.admin_notes ?? ''
+    expect(notes).toContain('ATTENTION')
+    expect(notes).toContain('pi_short_1')
+    expect(notes).toContain("le stock n'est plus libre")
+  })
+
+  it('an authorize with its hold intact leaves no oversell note', async () => {
+    const { orderNumber } = await orderHolding(2)
+
+    await applyStripeEvent(capturable(orderNumber))
+
+    const rows = await testDb().execute<{ admin_notes: string | null }>(
+      sql`SELECT admin_notes FROM orders WHERE order_number = ${orderNumber}`
+    )
+    expect(rows.rows[0]?.admin_notes ?? '').not.toContain('ATTENTION')
+  })
+
   it('a later succeeded captures once — and a redelivery captures nothing more', async () => {
     const { orderNumber } = await orderHolding(2)
     await applyStripeEvent(capturable(orderNumber))
