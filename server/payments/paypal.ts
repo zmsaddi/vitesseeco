@@ -357,7 +357,7 @@ function authorizationToState(data: RawPayPalAuthorization): PayPalOrderState {
 }
 
 /** Read an authorization resource (GET /v2/payments/authorizations/{id}). */
-async function getAuthorization(authorizationId: string): Promise<PayPalOrderState> {
+export async function getAuthorization(authorizationId: string): Promise<PayPalOrderState> {
   const { status, data } = await api<RawPayPalAuthorization>(
     `/v2/payments/authorizations/${encodeURIComponent(authorizationId)}`,
     { method: 'GET' }
