@@ -18,7 +18,10 @@ const TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> = {
   // Created, nothing charged, nothing promised.
   draft: ['awaiting_payment', 'cancelled'],
   // The customer is at the payment provider, or the cash is yet to be collected.
-  awaiting_payment: ['paid', 'cancelled'],
+  // It may also go straight to paid (instalments), skipping the hold.
+  awaiting_payment: ['authorized', 'paid', 'cancelled'],
+  // The card is held, not charged. Capture makes it paid; releasing it cancels.
+  authorized: ['paid', 'cancelled'],
   // Money is ours. Stock is consumed.
   paid: ['processing', 'cancelled'],
   processing: ['shipped', 'cancelled'],
@@ -39,6 +42,7 @@ const TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> = {
 const STOCK_HOLDING: ReadonlySet<OrderStatus> = new Set<OrderStatus>([
   'draft',
   'awaiting_payment',
+  'authorized',
   'paid',
   'processing',
 ])
@@ -95,8 +99,10 @@ export const ADMIN_SETTABLE: readonly OrderStatus[] = [
 ]
 
 /** The timestamp column a status change should stamp, if any. */
-export function timestampFor(status: OrderStatus): 'paidAt' | 'shippedAt' | 'deliveredAt' | 'cancelledAt' | null {
+export function timestampFor(status: OrderStatus): 'authorizedAt' | 'paidAt' | 'shippedAt' | 'deliveredAt' | 'cancelledAt' | null {
   switch (status) {
+    case 'authorized':
+      return 'authorizedAt'
     case 'paid':
       return 'paidAt'
     case 'shipped':
