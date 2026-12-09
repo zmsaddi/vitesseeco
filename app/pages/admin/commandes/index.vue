@@ -112,6 +112,8 @@ function statusTone(status: string): string {
   if (status === 'cancelled') return 'bg-danger-subtle text-danger'
   if (status === 'delivered') return 'bg-success-subtle text-success'
   if (status === 'awaiting_payment') return 'bg-warning-subtle text-warning'
+  // Money held, waiting for the owner: ringed so it is not read as an unpaid cart.
+  if (status === 'authorized') return 'bg-warning-subtle text-warning ring-1 ring-warning'
   return 'bg-accent-subtle text-accent'
 }
 
@@ -141,7 +143,7 @@ useSeoMeta({ title: () => t('admin.orders'), robots: 'noindex' })
       />
       <select v-model="filters.status" class="field w-auto" @change="filters.page = 1">
         <option value="">{{ $t('admin.all_statuses') }}</option>
-        <option v-for="s in ['awaiting_payment', 'paid', 'processing', 'shipped', 'delivered', 'cancelled']" :key="s" :value="s">
+        <option v-for="s in ['awaiting_payment', 'authorized', 'paid', 'processing', 'shipped', 'delivered', 'cancelled']" :key="s" :value="s">
           {{ $t(`order_status.${s}`) }}
         </option>
       </select>

@@ -15,6 +15,7 @@ import { db } from '../../../db/client'
 import { orderItems, orders } from '../../../db/schema'
 import { AppError, ERROR_CODES } from '../../../../shared/errors'
 import { cents, toDecimalString } from '../../../../shared/money'
+import { AUTH_HOLD_TTL_CARD_MS, AUTH_HOLD_TTL_PAYPAL_MS } from '../../../services/stock'
 
 export default defineRoute({
   access: 'admin',
@@ -76,6 +77,16 @@ export default defineRoute({
       notes: order.notes,
       adminNotes: order.adminNotes,
       createdAt: order.createdAt,
+      // Money held at the provider, not yet taken. The window is the same
+      // constant the sweep voids by, so the owner is shown the deadline the
+      // system will actually act on.
+      authorizedAt: order.authorizedAt,
+      holdExpiresAt: order.authorizedAt
+        ? new Date(
+            order.authorizedAt.getTime() +
+              (order.paymentMethod === 'paypal' ? AUTH_HOLD_TTL_PAYPAL_MS : AUTH_HOLD_TTL_CARD_MS)
+          )
+        : null,
       paidAt: order.paidAt,
       shippedAt: order.shippedAt,
       deliveredAt: order.deliveredAt,
