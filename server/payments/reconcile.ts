@@ -215,7 +215,7 @@ export async function closeCheckout(order: ProbeTarget): Promise<PaymentState> {
  *   released        nothing was charged and the authorization is (now) void —
  *                   the stock hold can be released
  *   defer           still in flight, unreadable, or the void did not succeed —
- *                   left authorized for the next hourly run to re-read
+ *                   left authorized for the next maintenance run to re-read
  *
  * The money-safety invariant: `released` is returned ONLY after the provider's
  * authorization is confirmed gone. The void is issued here, BEFORE returning,
