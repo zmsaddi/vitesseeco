@@ -59,6 +59,8 @@ const stripeDouble = vi.hoisted(() => ({
   expired: [] as string[],
   /** The address each session was told to send the customer back to. */
   returnUrls: [] as string[],
+  /** The capture mode each session was opened with. */
+  captures: [] as (string | undefined)[],
   /** Runs while Stripe is being asked — the seconds in which a cancellation can land. */
   duringCreate: null as null | ((orderNumber: string) => Promise<void>),
   failNextCreate: false,
@@ -83,8 +85,9 @@ vi.mock('../../server/payments/stripe', async (importOriginal) => ({
       },
     },
   }),
-  createCheckoutSession: async (input: { orderNumber: string; returnUrl: string }) => {
+  createCheckoutSession: async (input: { orderNumber: string; returnUrl: string; capture?: string }) => {
     stripeDouble.returnUrls.push(input.returnUrl)
+    stripeDouble.captures.push(input.capture)
     if (stripeDouble.failNextCreate) {
       stripeDouble.failNextCreate = false
       throw new Error('Stripe could not be reached')
@@ -277,6 +280,7 @@ describe.skipIf(!hasDatabase)('the checkout routes', () => {
     stripeDouble.created.length = 0
     stripeDouble.expired.length = 0
     stripeDouble.returnUrls.length = 0
+    stripeDouble.captures.length = 0
     stripeDouble.duringCreate = null
     stripeDouble.failNextCreate = false
     paypalDouble.captures = 0
@@ -423,6 +427,44 @@ describe.skipIf(!hasDatabase)('the checkout routes', () => {
       expect(response.status).toBe(400)
       expect(stripeDouble.returnUrls).toEqual([])
       await expect(orderWithKey(key)).rejects.toThrow()
+    })
+  })
+
+  describe('choosing how to pay', () => {
+    it('opens an automatic-capture session for instalments, so pay-later methods are offered', async () => {
+      const response = await checkout(crypto.randomUUID(), { payPath: 'instalments' })
+
+      expect(response.status).toBe(200)
+      expect(stripeDouble.captures).toEqual(['automatic'])
+    })
+
+    it('opens a manual-capture session for a held payment', async () => {
+      const response = await checkout(crypto.randomUUID(), { payPath: 'held' })
+
+      expect(response.status).toBe(200)
+      expect(stripeDouble.captures).toEqual(['manual'])
+    })
+
+    it('holds by default when no path is stated', async () => {
+      const response = await checkout(crypto.randomUUID())
+
+      expect(response.status).toBe(200)
+      expect(stripeDouble.captures).toEqual(['manual'])
+    })
+
+    it('refuses a path it does not know, before anything is placed', async () => {
+      const response = await checkout(crypto.randomUUID(), { payPath: 'free' })
+
+      expect(response.status).toBe(400)
+      expect(stripeDouble.captures).toEqual([])
+    })
+
+    it('leaves cash alone: no session, whatever the path', async () => {
+      const response = await checkout(crypto.randomUUID(), { paymentMethod: 'in_store', payPath: 'instalments' })
+
+      expect(response.status).toBe(200)
+      expect(response.body.mode).toBe('cash')
+      expect(stripeDouble.captures).toEqual([])
     })
   })
 

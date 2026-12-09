@@ -224,6 +224,9 @@ export default defineRoute({
       discount: order.breakdown.discount,
       locale: body.locale as LocaleCode,
       customerEmail: email,
+      // Instalments (Klarna, Scalapay) are captured at once; everything else,
+      // an absent choice included, is a held authorization the shop captures.
+      capture: body.payPath === 'instalments' ? 'automatic' : 'manual',
       shippingCountry: body.shipping.destination.country,
       // The order number rides along so the confirmation page can greet the
       // customer with it — the session id alone names nothing a human keeps.
