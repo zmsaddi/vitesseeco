@@ -15,6 +15,7 @@
     "dev": "nuxt dev",
     "dev:db": "node scripts/dev-db.mjs",
     "generate": "nuxt generate",
+    "migrate": "node scripts/migrate.mjs",
     "postinstall": "nuxt prepare",
     "preview": "nuxt preview",
     "seed:inventory": "node scripts/seed-inventory.mjs",
