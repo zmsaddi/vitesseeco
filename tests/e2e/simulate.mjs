@@ -203,7 +203,22 @@ async function checkPurchasePath(context) {
   await page.waitForTimeout(2000)
 
   await page.goto(`${BASE}/panier`, { waitUntil: 'domcontentloaded' })
-  await page.waitForTimeout(2500)
+  // The basket carries no price of its own — it fetches /api/cart/price after
+  // load and paints the line only once that resolves. Wait for the price to
+  // appear (or the basket to read as empty) rather than guessing a fixed delay,
+  // so a slow price call is not misread as a price mismatch. A genuinely missing
+  // price still fails: this times out, then the assertion below records it.
+  await page
+    .waitForFunction(
+      (price) => {
+        const text = document.body.innerText
+        const settled = !price || /vide|empty|leeg|leer|vacío|فارغ/i.test(text)
+        return settled || text.replace(/\s/g, '').includes(price)
+      },
+      shown,
+      { timeout: 10_000 }
+    )
+    .catch(() => {})
   const cartText = await page.locator('body').innerText()
   if (/vide|empty|leeg|leer|vacío|فارغ/i.test(cartText)) {
     record('high', 'purchase', 'basket is empty after adding a product')
