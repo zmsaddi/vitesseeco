@@ -83,7 +83,7 @@ Six habits, each of which exists because its absence cost something here.
 npm run dev                 # dev server
 npm run build               # production build — clear .nuxt first if in any doubt
 npm run test                # unit + integration (integration needs a database)
-npm run test:unit           # 634 tests, no database needed
+npm run test:unit           # the unit suite, no database needed
 npm run dev:db              # embedded PostgreSQL on 5544 + migrations, data in .devdb/
 npm run migrate             # apply SQL migrations to $DATABASE_URL — idempotent; the prod release step
 npm run seed:inventory      # stock rows from the live catalogue
