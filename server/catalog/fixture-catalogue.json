@@ -464,6 +464,18 @@
       "name": { "fr": "Livraison Benelux", "en": "Benelux delivery", "nl": "Levering Benelux", "de": "Lieferung Benelux", "es": "Entrega Benelux", "ar": "توصيل بنلوكس" },
       "description": { "fr": "Belgique, Pays-Bas et Luxembourg.", "en": "Belgium, the Netherlands and Luxembourg.", "nl": "België, Nederland en Luxemburg.", "de": "Belgien, Niederlande und Luxemburg.", "es": "Bélgica, Países Bajos y Luxemburgo.", "ar": "بلجيكا وهولندا ولوكسمبورغ." },
       "price": 0, "freeAbove": null, "estimatedDays": "3-5", "zones": ["BE", "NL", "LU"], "postalCodePrefixes": []
+    },
+    {
+      "code": "de-west", "sortOrder": 5,
+      "name": { "fr": "Livraison Allemagne (Ouest)", "en": "Delivery to western Germany", "nl": "Levering West-Duitsland", "de": "Lieferung Westdeutschland", "es": "Entrega al oeste de Alemania", "ar": "توصيل إلى غرب ألمانيا" },
+      "description": { "fr": "Zones postales 32 à 59.", "en": "Postal zones 32–59.", "nl": "Postzones 32–59.", "de": "PLZ-Zonen 32–59.", "es": "Zonas postales 32–59.", "ar": "المناطق البريدية 32–59." },
+      "price": 99, "freeAbove": null, "estimatedDays": "3-6", "zones": ["DE"], "postalCodePrefixes": ["32", "33", "34", "35", "36", "37", "38", "39", "40", "41", "42", "44", "45", "46", "47", "48", "49", "50", "51", "52", "53", "57", "58", "59"]
+    },
+    {
+      "code": "es-standard", "sortOrder": 6,
+      "name": { "fr": "Livraison Espagne", "en": "Delivery to Spain", "nl": "Levering Spanje", "de": "Lieferung Spanien", "es": "Entrega España", "ar": "توصيل إسبانيا" },
+      "description": { "fr": "Espagne péninsulaire.", "en": "Mainland Spain.", "nl": "Spaans vasteland.", "de": "Spanisches Festland.", "es": "España peninsular.", "ar": "إسبانيا القارية." },
+      "price": 99, "freeAbove": null, "estimatedDays": "4-7", "zones": ["ES"], "postalCodePrefixes": []
     }
   ],
   "promos": [

@@ -1,8 +1,14 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { groupId } from '../../shared/product-group'
+import { createFixtureClient } from '../../server/catalog/fixture'
+import { FEED_PRODUCTS_QUERY, SELLING_TERMS_QUERY } from '../../server/catalog/queries'
+import { marketForLocale } from '../../shared/markets'
+import { toShippingClass } from '../../shared/shippingClass'
 import {
   buildShippingByClass,
+  deliverableShipping,
   shippingEntriesFor,
+  type FeedLocale,
   type ShippingRule,
 } from '../../server/feeds/merchant'
 
@@ -120,5 +126,56 @@ describe('buildShippingByClass', () => {
     const { xml } = buildShippingByClass(rules).bulky
     expect(xml.match(/<g:country>DE<\/g:country>/g)).toHaveLength(2)
     expect(xml).not.toContain('<g:country>ES</g:country>')
+  })
+})
+
+/**
+ * The fixture catalogue must be able to fill EVERY feed the candidate rig fetches.
+ *
+ * serveMerchantFeed answers 503 when a feed carries fewer than
+ * MINIMUM_PLAUSIBLE_OFFERS offers, and simulate.mjs (the CI browser gate) reads
+ * that 503 as a failure. The fixture once declared shipping only for FR/BE/NL/LU,
+ * so the German and Spanish feeds built zero offers and 503'd — the browser gate
+ * was red for ten days against a defect that was pure fixture data, invisible to
+ * every other test. This drives the REAL deliverableShipping + buildShippingByClass
+ * over the REAL fixture selling terms, so a future edit that drops a feed market's
+ * shipping — or starves it of products — fails here, in the fast unit suite,
+ * instead of only in the browser gate.
+ */
+describe('the fixture catalogue can fill every feed market', () => {
+  // The four Merchant feeds in simulate.mjs MACHINE_ROUTES: google-merchant.xml
+  // (fr), -nl, -de, -es. Kept in step with that list by hand — there is no -en feed.
+  const FEED_LOCALES: FeedLocale[] = ['fr', 'nl', 'de', 'es']
+  // Must match MINIMUM_PLAUSIBLE_OFFERS in server/feeds/merchant.ts.
+  const MINIMUM_PLAUSIBLE_OFFERS = 5
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
+  })
+
+  it('covers each feed market for the bulky class and has the products to fill it', async () => {
+    // The fixture only activates inside a complete candidate rig; stub one.
+    vi.stubEnv('CANDIDATE_TEST_RIG', '1')
+    vi.stubEnv('NUXT_PUBLIC_SITE_URL', 'http://127.0.0.1:3000')
+    vi.stubEnv('DATABASE_URL', 'postgres://vitesse:vitesse@localhost:5544/vitesse_dev')
+    vi.stubEnv('VERCEL', '')
+    vi.stubEnv('VERCEL_ENV', '')
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    const client = createFixtureClient()
+    const terms = (await client.fetch(SELLING_TERMS_QUERY)) as Parameters<typeof deliverableShipping>[0]
+    const products = (await client.fetch(FEED_PRODUCTS_QUERY)) as Array<{ shippingClass: string | null }>
+    const byClass = buildShippingByClass(deliverableShipping(terms))
+
+    for (const locale of FEED_LOCALES) {
+      const { country } = marketForLocale(locale)
+      // The exact predicate buildMerchantFeed applies per product: a product is
+      // kept for a market only when its shipping class covers that country.
+      const offers = products.filter((product) =>
+        byClass[toShippingClass(product.shippingClass)].countries.has(country)
+      ).length
+      expect(offers, `${locale} feed (market ${country})`).toBeGreaterThanOrEqual(MINIMUM_PLAUSIBLE_OFFERS)
+    }
   })
 })

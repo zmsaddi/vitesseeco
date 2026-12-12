@@ -195,7 +195,7 @@ export function buildShippingByClass(
  * Pickup is excluded on purpose: collection at our own shop is not delivery, and
  * offering it as a shipping rate advertises nationwide service we do not run.
  */
-function deliverableShipping(terms: SellingTerms): ShippingRule[] {
+export function deliverableShipping(terms: SellingTerms): ShippingRule[] {
   const rules: ShippingRule[] = []
   for (const method of terms.shipping ?? []) {
     for (const country of method.zones ?? []) {
