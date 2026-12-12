@@ -20,18 +20,20 @@ on:
   pull_request:
     branches: [master, rebuild]
 
-# Pinning the runners to Node 24 silences the Node-20 deprecation warning and
-# matches the project's own version (see CLAUDE.md).
-env:
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+# The checkout / setup-node / upload-artifact actions are pinned at v5, whose
+# action runtime is Node 24, so GitHub's Node-20 action-runtime deprecation no
+# longer applies — the FORCE_JAVASCRIPT_ACTIONS_TO_NODE24 stopgap that forced
+# the old v4 (Node-20) actions onto 24 is therefore gone. The project's own
+# build Node is 24 as well (.nvmrc, package.json engines, and every setup-node
+# step below pin it; see CLAUDE.md).
 
 jobs:
   static:
     name: Static gates
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: 'npm'
@@ -72,8 +74,8 @@ jobs:
     name: Unit tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: 'npm'
@@ -104,8 +106,8 @@ jobs:
           --health-retries 10
 
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: 'npm'
@@ -129,8 +131,8 @@ jobs:
     runs-on: ubuntu-latest
     needs: [static, unit]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: 'npm'
@@ -180,8 +182,8 @@ jobs:
           --health-retries 10
 
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: 'npm'
@@ -265,7 +267,7 @@ jobs:
 
       - name: Keep the evidence
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: playwright-evidence
           path: |
@@ -286,8 +288,8 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     needs: [candidate]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: 'npm'
