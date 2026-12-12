@@ -1,0 +1,37 @@
+﻿VITESSE ECO — IDENTITÉ VISUELLE
+Dossier de travail pour graphiste
+
+CONTENU
+  01-Logo        le logo complet : SVG (source), PDF (vectoriel), PNG (fond transparent)
+  02-Symbole     le cerf seul et l’éclair seul
+  03-Couleurs    la palette : planche visuelle, valeurs HEX / RVB / CMJN, nuancier GIMP-Inkscape, variables CSS
+  04-Typographie la police et ses graisses
+  05-Modeles     cartes de visite, dépliant, en-tête, tampon, réseaux sociaux, signature
+
+QUEL LOGO UTILISER
+  Fond clair            logo-horizontal-couleur-fond-clair
+  Fond sombre           logo-horizontal-couleur-fond-sombre (transparent)
+                        ou -sur-forest-noir (avec son fond)
+  Une seule encre       logo-horizontal-mono-forest / -noir / -blanc
+  Format carré          logo-carre
+
+RÈGLES
+  1. Le nom s’écrit « Vitesse Eco », en deux mots. Dans le logo, l’éclair
+     remplace l’espace ; dans un texte, l’espace reste.
+  2. Le cerf est doré : Blé doré profond (#988561) sur fond clair, Blé doré
+     moyen (#B9A779) sur fond sombre. Forest ou Anthracite seulement quand
+     l’or ne peut pas s’imprimer (une seule encre).
+  3. Ne jamais étirer, contourer, ombrer ni faire pivoter le logo.
+     Zone de protection autour du logo = la hauteur du « V ».
+  4. L’éclair n’apparaît jamais deux fois dans une même composition.
+  5. Tailles minimales à l’écran : logo 24 px de haut, cerf seul 16 px.
+
+FICHIERS
+  Les SVG sont les sources : tout y est en tracés, sans police à installer.
+  Les PDF sont vectoriels, pour l’imprimeur.
+  Les PNG ont un fond transparent, pour l’écran et la bureautique.
+  Les couleurs des fichiers sont en RVB ; les valeurs CMJN sont dans 03-Couleurs.
+
+CONTACT
+  VITESSE ECO SAS — 32 Rue du Faubourg du Pont Neuf, 86000 Poitiers
+  contact@vitesse-eco.fr — +33 7 45 83 00 49 — vitesse-eco.fr

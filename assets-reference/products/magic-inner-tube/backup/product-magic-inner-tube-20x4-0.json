@@ -1,0 +1,117 @@
+{
+  "_createdAt": "2026-12-03T10:20:19Z",
+  "_id": "product-magic-inner-tube-20x4-0",
+  "_rev": "ItiwjOD9U4Y3kYtlf6pwO5",
+  "_type": "product",
+  "_updatedAt": "2026-12-03T10:20:19Z",
+  "category": {
+    "_ref": "3hxBMWy6jxdigSqJraYjah",
+    "_type": "reference"
+  },
+  "color": {
+    "_type": "localizedString",
+    "ar": "أسود",
+    "de": "Schwarz",
+    "en": "Black",
+    "es": "Negro",
+    "fr": "Noir",
+    "nl": "Zwart"
+  },
+  "colorHex": "#111111",
+  "description": {
+    "_type": "localizedText",
+    "ar": "Magic Inner Tube 20x4.0 أنبوب داخلي مزوّد بحماية من الثقوب، مصمَّم لإطارات دراجات الفات بايك بقطر 20 بوصة وعرض 4.0 بوصة. يُركَّب داخل أي إطار مقاسه 20x4.0، سواء على دراجة Ouxi V8 أو QMWheel V20 أو أي دراجة فات بايك أخرى بهذا المقاس.\n\nالثقب لا يختار توقيته المناسب أبدًا: شوكة على حافة الطريق، أو شظية زجاج في المدينة، أو رصيف تصعده بسرعة زائدة. صُمِّمت حماية Magic من الثقوب لمثل هذه الرحلات، حين تفضّل أن تواصل القيادة بدل أن تتوقف للإصلاح.\n\nاحمِ نفسك من الثقوب، ولا توقف مغامراتك. في نزهة نهاية الأسبوع أو في طريقك اليومي إلى العمل أو على المسارات الرملية، يبقى Magic داخل إطارك وتستمتع أنت بالرحلة.\n\nقبل الطلب، تحقّق من المقاس المطبوع على جانب إطارك: يجب أن يكون 20x4.0. وإن كنت ستستبدل الإطار الخارجي، فهذا هو الوقت المناسب لتستبدل الأنبوب الداخلي أيضًا.",
+    "de": "Magic Inner Tube 20x4.0 ist ein Schlauch mit Pannenschutz für Fatbike-Reifen mit 20 Zoll Durchmesser und 4.0 Zoll Breite. Er passt in jeden 20x4.0-Reifen, ob am Ouxi V8, am QMWheel V20 oder an jedem anderen Fatbike mit dieser Größe.\n\nEin Platten am Fatbike kommt nie gelegen: ein Dorn am Wegesrand, eine Glasscherbe in der Stadt, eine Bordsteinkante, die man etwas zu schnell nimmt. Der Pannenschutz von Magic ist genau für solche Touren gedacht, wenn du lieber weiterfährst als flickst.\n\nSchütz dich vor Platten und lass deine Abenteuer nicht platzen. Wochenendtour, Arbeitsweg oder Sandpiste: Magic sitzt in deinem Reifen, und du genießt die Fahrt.\n\nPrüf vor der Bestellung die Größe auf der Reifenflanke: Dort muss 20x4.0 stehen. Und wenn du ohnehin einen neuen Reifen aufziehst, ist das der richtige Moment, auch den Schlauch zu tauschen.",
+    "en": "Magic Inner Tube 20x4.0 is an inner tube with puncture protection, made for 20-inch fat bike tyres that are 4.0 inches wide. It fits inside any 20x4.0 tyre, whether that is on an Ouxi V8, a QMWheel V20 or any other fat bike running this size.\n\nOn a fat bike, a puncture never picks a good moment: a thorn on the trail, a shard of glass in town, a kerb taken a little too fast. Magic's puncture protection is designed for exactly those rides, when you would rather keep pedalling than fix a flat.\n\nProtect yourself from punctures and keep your adventures rolling. Weekend ride, daily commute or sandy track, Magic sits inside your tyre while you enjoy the ride.\n\nBefore you order, check the size printed on your tyre sidewall: it should read 20x4.0. And if you are fitting a new tyre, it is the right moment to replace the tube as well.",
+    "es": "Magic Inner Tube 20x4.0 es una cámara de aire con protección antipinchazos, pensada para cubiertas de fat bike de 20 pulgadas y 4.0 de ancho. Se monta en cualquier cubierta 20x4.0, ya sea en una Ouxi V8, una QMWheel V20 o cualquier otra fat bike con esta medida.\n\nEn una fat bike, un pinchazo nunca llega en buen momento: una espina junto al camino, un cristal en la ciudad, un bordillo que pillas un poco rápido. La protección antipinchazos de Magic está pensada justo para esas salidas, cuando prefieres seguir pedaleando antes que reparar.\n\nProtégete de los pinchazos y que nada frene tu aventura. Ruta de fin de semana, trayecto al trabajo o pista de arena: Magic va dentro de tu cubierta y tú disfrutas del camino.\n\nAntes de pedir, comprueba la medida impresa en el flanco de tu cubierta: debe indicar 20x4.0. Y si vas a cambiar la cubierta, es el momento de cambiar también la cámara.",
+    "fr": "Magic Inner Tube 20x4.0 est une chambre à air avec protection anti-crevaison, faite pour les pneus fat bike de 20 pouces sur 4.0 de large. Elle se monte dans tout pneu 20x4.0 : sur un Ouxi V8, un QMWheel V20 ou tout autre fat bike de ce format.\n\nSur un fat bike, une crevaison ne prévient jamais : une ronce au bord du chemin, un éclat de verre en ville, un trottoir pris un peu vite. La protection anti-crevaison de Magic est pensée pour ces moments-là, quand on a plus envie de rouler que de réparer.\n\nProtégez-vous des crevaisons et ne mettez pas vos aventures à plat : balade, trajet quotidien ou piste sablonneuse, Magic se loge dans votre pneu et vous profitez de la route.\n\nAvant de commander, vérifiez la taille inscrite sur le flanc de votre pneu : elle doit indiquer 20x4.0. Vous changez de pneu ? C'est le moment de remplacer aussi la chambre à air.",
+    "nl": "Magic Inner Tube 20x4.0 is een binnenband met antilekbescherming, gemaakt voor fatbikebanden van 20 inch met een breedte van 4.0 inch. Hij past in elke 20x4.0 buitenband, of die nu op een Ouxi V8, een QMWheel V20 of een andere fatbike met deze maat ligt.\n\nEen lekke band op je fatbike komt nooit gelegen: een doorn langs het pad, een glasscherf in de stad, een stoeprand die je net iets te snel neemt. De antilekbescherming van Magic is bedoeld voor precies die ritten, als je liever doorrijdt dan plakt.\n\nBescherm jezelf tegen lekke banden en laat je avontuur niet stranden. Weekendtocht, woon-werkrit of zandpad: Magic zit in je band en jij geniet van de rit.\n\nControleer voor je bestelt de maat op de zijkant van je band: daar moet 20x4.0 staan. Vervang je je buitenband? Dan is dit hét moment om ook de binnenband te vervangen."
+  },
+  "highlights": [
+    {
+      "_key": "hl0",
+      "_type": "localizedString",
+      "ar": "حماية من الثقوب",
+      "de": "Mit Pannenschutz",
+      "en": "Puncture protection",
+      "es": "Protección antipinchazos",
+      "fr": "Protection anti-crevaison",
+      "nl": "Antilekbescherming"
+    },
+    {
+      "_key": "hl1",
+      "_type": "localizedString",
+      "ar": "أنبوب داخلي 20x4.0 للفات بايك",
+      "de": "Schlauch 20x4.0 für Fatbikes",
+      "en": "20x4.0 inner tube for fat bikes",
+      "es": "Cámara de aire 20x4.0 para fat bike",
+      "fr": "Chambre à air 20x4.0 pour fat bike",
+      "nl": "Binnenband 20x4.0 voor fatbikes"
+    },
+    {
+      "_key": "hl2",
+      "_type": "localizedString",
+      "ar": "لأي إطار 20x4.0: Ouxi V8، QMWheel V20…",
+      "de": "Jeder 20x4.0-Reifen: Ouxi V8, QMWheel V20…",
+      "en": "Any 20x4.0 tyre: Ouxi V8, QMWheel V20…",
+      "es": "Toda cubierta 20x4.0: Ouxi V8, QMWheel V20…",
+      "fr": "Tout pneu 20x4.0 : Ouxi V8, QMWheel V20…",
+      "nl": "Elke 20x4.0 band: Ouxi V8, QMWheel V20…"
+    },
+    {
+      "_key": "hl3",
+      "_type": "localizedString",
+      "ar": "مصمَّم لمغامراتك على الفات بايك",
+      "de": "Gemacht für deine Fatbike-Abenteuer",
+      "en": "Made for your fat bike adventures",
+      "es": "Pensada para tus aventuras en fat bike",
+      "fr": "Pensée pour vos aventures en fat bike",
+      "nl": "Gemaakt voor je fatbike-avonturen"
+    }
+  ],
+  "images": [
+    {
+      "_key": "main",
+      "_type": "image",
+      "altText": "Magic Inner Tube 20x4.0 – chambre à air fat bike",
+      "asset": {
+        "_ref": "image-11ba28831ad9f4c03ebae6fa64d7e610bd443486-1600x1600-png",
+        "_type": "reference"
+      }
+    }
+  ],
+  "isAvailable": true,
+  "isFeatured": true,
+  "isNew": true,
+  "isOnSale": false,
+  "modelFamily": "magic-inner-tube-20x4-0",
+  "name": {
+    "_type": "localizedString",
+    "ar": "Magic Inner Tube 20x4.0 – أنبوب داخلي للفات بايك بحماية من الثقوب",
+    "de": "Magic Inner Tube 20x4.0 – Fatbike-Schlauch mit Pannenschutz",
+    "en": "Magic Inner Tube 20x4.0 – Fat Bike Tube with Puncture Protection",
+    "es": "Magic Inner Tube 20x4.0 – Cámara de aire antipinchazos para fat bike",
+    "fr": "Magic Inner Tube 20x4.0 – Chambre à air anti-crevaison fat bike",
+    "nl": "Magic Inner Tube 20x4.0 – Fatbike binnenband met antilekbescherming"
+  },
+  "price": 41.99,
+  "productType": "spare_part",
+  "shippingClass": "parcel",
+  "shortDescription": {
+    "_type": "localizedString",
+    "ar": "أنبوب داخلي 20x4.0 بحماية من الثقوب، يناسب أي إطار فات بايك 20x4.0 مثل Ouxi V8 أو QMWheel V20. احمِ نفسك من الثقوب ولا توقف مغامراتك.",
+    "de": "Fatbike-Schlauch 20x4.0 mit Pannenschutz – passt in jeden 20x4.0-Reifen, z. B. Ouxi V8 oder QMWheel V20. Lass deine Abenteuer nicht platzen.",
+    "en": "20x4.0 fat bike inner tube with puncture protection, for any 20x4.0 tyre (e.g. Ouxi V8, QMWheel V20). Protect yourself from punctures.",
+    "es": "Cámara de aire 20x4.0 con protección antipinchazos para cualquier cubierta fat bike 20x4.0 (Ouxi V8, QMWheel V20…). Que nada frene tu aventura.",
+    "fr": "Chambre à air 20x4.0 avec protection anti-crevaison pour tout pneu fat bike 20x4.0 (Ouxi V8, QMWheel V20…). Ne mettez pas vos aventures à plat.",
+    "nl": "Binnenband 20x4.0 met antilekbescherming voor elke 20x4.0 fatbikeband (bijv. Ouxi V8, QMWheel V20). Laat je avontuur niet stranden."
+  },
+  "slug": {
+    "_type": "slug",
+    "current": "magic-inner-tube-20x4-0"
+  },
+  "sortOrder": 0,
+  "specifications": {
+    "tireSize": "20 x 4.0"
+  }
+}

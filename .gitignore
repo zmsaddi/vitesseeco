@@ -42,6 +42,14 @@ tests/e2e/playwright/visual/__screenshots__/win32/
 tests/e2e/playwright/visual/__screenshots__/darwin/
 competitor-research/
 import-data/
+# Brand/packaging/product working sources live in assets-reference/ and ARE
+# tracked, but the two export .zip bundles there only duplicate their own
+# extracted folders — keep them locally, never commit the duplicate.
+assets-reference/*.zip
+# Transient agent scratch, never shippable: superpowers planning notes and the
+# skills lockfile are regenerated per session.
+docs/superpowers/
+skills-lock.json
 cms/dist/
 cms/.sanity/
 .devdb/

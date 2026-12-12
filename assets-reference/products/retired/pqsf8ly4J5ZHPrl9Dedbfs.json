@@ -1,0 +1,94 @@
+{
+  "published": {
+    "_createdAt": "2026-04-11T03:29:10Z",
+    "_id": "pqsf8ly4J5ZHPrl9Dedbfs",
+    "_rev": "mZIfUdsT7mf3lvwoUCjpyC",
+    "_system": {
+      "base": {
+        "id": "pqsf8ly4J5ZHPrl9Dedbfs",
+        "rev": "pqsf8ly4J5ZHPrl9DiXqg5"
+      }
+    },
+    "_type": "product",
+    "_updatedAt": "2026-08-21T17:20:15Z",
+    "brand": {
+      "_ref": "brand-kenda",
+      "_type": "reference"
+    },
+    "category": {
+      "_ref": "3hxBMWy6jxdigSqJraYjah",
+      "_type": "reference"
+    },
+    "color": {
+      "ar": "أسود",
+      "de": "Schwarz",
+      "en": "Black",
+      "es": "Negro",
+      "fr": "Noir",
+      "nl": "Zwart"
+    },
+    "colorHex": "#000000",
+    "description": {
+      "ar": "Kenda Krusade K1188 - fatbike إطار خارجي - 20 x 4.0 inch - Ouxi V8, H9 & QMWheel V20 — قطعة غيار عالية الجودة لدراجتك الكهربائية. تركيب سهل، مواد متينة. تحقق من التوافق مع طراز دراجتك قبل الطلب.",
+      "de": "Kenda Krusade K1188 - fatbike Reifen - 20 x 4.0 inch - Ouxi V8, H9 & QMWheel V20 — Qualitätsersatzteil für Ihr E-Bike. Einfache Installation, langlebige Materialien. Prüfen Sie die Kompatibilität mit Ihrem Modell vor der Bestellung.",
+      "en": "Kenda Krusade K1188 - fatbike Tire - 20 x 4.0 inch - Ouxi V8, H9 & QMWheel V20 — quality spare part for your electric bike. Easy installation, durable materials. Check compatibility with your model before ordering.",
+      "es": "Kenda Krusade K1188 - fatbike Neumático - 20 x 4.0 inch - Ouxi V8, H9 & QMWheel V20 — repuesto de calidad para su bicicleta eléctrica. Instalación fácil, materiales duraderos. Verifique la compatibilidad con su modelo antes de pedir.",
+      "fr": "Kenda Krusade K1188 - fatbike Pneu - 20 x 4.0 inch - Ouxi V8, H9 & QMWheel V20 — pièce détachée de qualité pour votre vélo électrique. Installation facile, matériaux durables. Vérifiez la compatibilité avec votre modèle avant de commander.",
+      "nl": "Kenda Krusade K1188 - fatbike buitenband - 20 x 4.0 inch - Ouxi V8, H9 & QMWheel V20 — kwaliteitsonderdeel voor uw elektrische fiets. Eenvoudige installatie, duurzame materialen. Controleer de compatibiliteit met uw model voor u bestelt."
+    },
+    "highlights": [],
+    "images": [
+      {
+        "_key": "img-0-1775877938690eof",
+        "_type": "image",
+        "asset": {
+          "_ref": "image-f8b554e41e8477a440f1bde3d4066d2efdda44df-694x694-webp",
+          "_type": "reference"
+        }
+      }
+    ],
+    "isAvailable": true,
+    "isFeatured": false,
+    "isNew": false,
+    "isOnSale": false,
+    "modelFamily": "kenda-krusade-k1188-fatbike-buitenband-20-x-4-0-inch-ouxi-v8-h9-qmwheel-v20",
+    "name": {
+      "ar": "Kenda Krusade K1188 - fatbike إطار خارجي - 20 x 4.0 inch - Ouxi V8, H9 & QMWheel V20",
+      "de": "Kenda Krusade K1188 - fatbike Reifen - 20 x 4.0 inch - Ouxi V8, H9 & QMWheel V20",
+      "en": "Kenda Krusade K1188 - fatbike Tire - 20 x 4.0 inch - Ouxi V8, H9 & QMWheel V20",
+      "es": "Kenda Krusade K1188 - fatbike Neumático - 20 x 4.0 inch - Ouxi V8, H9 & QMWheel V20",
+      "fr": "Kenda Krusade K1188 - fatbike Pneu - 20 x 4.0 inch - Ouxi V8, H9 & QMWheel V20",
+      "nl": "Kenda Krusade K1188 - fatbike buitenband - 20 x 4.0 inch - Ouxi V8, H9 & QMWheel V20"
+    },
+    "price": 74.99,
+    "productType": "spare_part",
+    "seo": {
+      "_type": "seoFields",
+      "description": "Kenda Krusade K1188 - fatbike Pneu - 20 x 4.0 inch - Ouxi V8, H9 & QMWheel V20 — pièce détachée compatible pour votre vélo électrique",
+      "title": "Kenda Krusade K1188 - fatbike Pneu - 20 x 4.0 inch - Ouxi V8"
+    },
+    "shortDescription": {
+      "ar": "Kenda Krusade K1188 - fatbike إطار خارجي - 20 x 4.0 inch - Ouxi V8, H9 & QMWheel V20 — قطعة غيار متوافقة لدراجتك الكهربائية",
+      "de": "Kenda Krusade K1188 - fatbike Reifen - 20 x 4.0 inch - Ouxi V8, H9 & QMWheel V20 — kompatibles Ersatzteil für Ihr E-Bike",
+      "en": "Kenda Krusade K1188 - fatbike Tire - 20 x 4.0 inch - Ouxi V8, H9 & QMWheel V20 — compatible spare part for your electric bike",
+      "es": "Kenda Krusade K1188 - fatbike Neumático - 20 x 4.0 inch - Ouxi V8, H9 & QMWheel V20 — repuesto compatible para su bicicleta eléctrica",
+      "fr": "Kenda Krusade K1188 - fatbike Pneu - 20 x 4.0 inch - Ouxi V8, H9 & QMWheel V20 — pièce détachée compatible pour votre vélo électrique",
+      "nl": "Kenda Krusade K1188 - fatbike buitenband - 20 x 4.0 inch - Ouxi V8, H9 & QMWheel V20 — compatibel onderdeel voor uw elektrische fiets"
+    },
+    "slug": {
+      "_type": "slug",
+      "current": "kenda-krusade-k1188-fatbike-buitenband-20-x-4-0-inch-ouxi-v8-h9-qmwheel-v20"
+    },
+    "sortOrder": 112,
+    "specifications": {},
+    "stock": 20,
+    "warranty": {
+      "ar": "ضمان 6 أشهر على قطع الغيار",
+      "de": "6 Monate Garantie auf Ersatzteile",
+      "en": "6-month warranty on spare parts",
+      "es": "Garantía de 6 meses en repuestos",
+      "fr": "Garantie 6 mois sur les pièces détachées",
+      "nl": "6 maanden garantie op onderdelen"
+    }
+  }
+}

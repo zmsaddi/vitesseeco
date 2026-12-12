@@ -1,0 +1,13 @@
+﻿VITESSE ECO — TYPOGRAPHIE
+
+Police : Manrope (libre, licence SIL Open Font License).
+Téléchargement : https://fonts.google.com/specimen/Manrope
+Aussi disponible sur Adobe Fonts.
+
+Graisses :
+  800 (ExtraBold)  le nom « Vitesse Eco », les titres
+  600 à 700        sous-titres, lignes d’appui
+  500              texte courant
+
+Dans tous les fichiers de ce dossier, le nom est déjà vectorisé :
+aucune police n’est nécessaire pour ouvrir ou imprimer les logos.

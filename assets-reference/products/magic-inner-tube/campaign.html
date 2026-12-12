@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Magic Inner Tube - campaign</title>
+<!--
+  Campaign v4, one template, six locales, two formats. Open campaign.html#fr (square 1600x1600) or
+  campaign.html#fr/status (WhatsApp Status 1080x1920), for any of fr en nl de es ar, in a browser to preview;
+  build-campaign.mjs renders magic-inner-tube-campaign-<locale>.png and magic-inner-tube-status-<locale>.png.
+
+  Concept: the real inner tube is the hero - the photo, cut out, large and central, its valve stem lit
+  from behind - wrapped in a glowing shield halo, above a mountain trail. Real thorns and nails (studio
+  photographs: a rose stem, a goathead burr, two steel nails) meet the shield and stop there, each with a
+  ripple and fine particles where it touches. No tyre, no wheel: nothing may read as an outer tyre. No glass,
+  no blade shapes. The badge carries the size alone: the tube fits any 20 x 4.0 wheel.
+
+  Status adds the offer under the tube: the price as the shop formats it for the locale, a free-shipping chip
+  with the code, and the promotion's conditions next to it. WhatsApp draws over the top 260 px (progress bar,
+  name) and the bottom 380 px (caption, reply bar), so nothing that matters is placed there. No URL in the
+  picture: the link goes in the caption.
+
+  Brand: Forest profond #054239 / Forest noir #002623 base, white type, Manrope (Latin) and Cairo (Arabic).
+  One accent: Etincelle #31C6FF, the brand's spark. Right-to-left mirrors the scenery and the threats, not the photo.
+-->
+<style>
+  @font-face { font-family: Manrope; font-weight: 600; src: url('fonts/manrope-latin-600-normal.woff2') format('woff2'); }
+  @font-face { font-family: Manrope; font-weight: 700; src: url('fonts/manrope-latin-700-normal.woff2') format('woff2'); }
+  @font-face { font-family: Manrope; font-weight: 800; src: url('fonts/manrope-latin-800-normal.woff2') format('woff2'); }
+  @font-face { font-family: Cairo; font-weight: 200 1000; src: url('fonts/Cairo-Variable.ttf') format('truetype'); }
+
+  :root {
+    --forest: #054239;
+    --forest-noir: #002623;
+    --forest-clair: #428177;
+    --mint: #8cc5b9;
+    --spark: #31c6ff;
+    --spark-deep: #0077ff;
+  }
+  html, body { margin: 0; padding: 0; background: #000; }
+  .card {
+    position: relative;
+    width: 1600px;
+    height: 1600px;
+    overflow: hidden;
+    color: #fff;
+    font-family: Manrope, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    background:
+      radial-gradient(1200px 1000px at 70% 40%, #0c5c4f 0%, rgba(5, 66, 57, 0) 70%),
+      linear-gradient(170deg, #06493f 0%, #054239 45%, #03352e 100%);
+  }
+  .art { position: absolute; left: 0; top: 0; }
+  .t { position: absolute; margin: 0; white-space: nowrap; line-height: 1; }
+
+  /* ---------- square 1600 x 1600 ---------- */
+  .headline { left: 110px; top: 104px; font-weight: 800; font-size: 124px; letter-spacing: -0.035em; }
+  /* the size alone, no category word: the tube fits any 20 x 4.0 wheel. Vertically centred on the headline. */
+  .badge {
+    right: 110px;
+    top: 108px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 116px;
+    padding: 0 40px;
+    border-radius: 58px;
+    background: var(--spark);
+    color: var(--forest-noir);
+    box-sizing: border-box;
+  }
+  .badge .size { font-weight: 800; font-size: 70px; letter-spacing: -0.01em; line-height: 1; direction: ltr; unicode-bidi: isolate; position: relative; top: -2px; }
+  .line1 { left: 110px; top: 272px; display: flex; align-items: center; gap: 22px; font-weight: 700; font-size: 68px; letter-spacing: -0.01em; }
+  .line1 svg { width: 70px; height: 70px; flex: none; }
+  .line2 { left: 110px; bottom: 62px; font-weight: 800; font-size: 86px; letter-spacing: -0.025em; color: var(--spark); }
+  .offer { display: none; }
+
+  [dir="rtl"] .headline { left: auto; right: 110px; }
+  [dir="rtl"] .badge { right: auto; left: 110px; }
+  [dir="rtl"] .line1 { left: auto; right: 110px; }
+  [dir="rtl"] .line2 { left: auto; right: 110px; }
+  [lang="ar"] .line1, [lang="ar"] .line2, [lang="ar"] .chip .label, [lang="ar"] .cond { font-family: Cairo, sans-serif; letter-spacing: 0; }
+  [lang="ar"] .line1 { font-weight: 700; font-size: 80px; line-height: 1.25; top: 258px; }
+  [lang="ar"] .line2 { font-weight: 800; font-size: 100px; line-height: 1.25; bottom: 42px; }
+
+  /* ---------- WhatsApp Status 1080 x 1920: everything between y 260 and y 1540 ---------- */
+  [data-format="status"] .card {
+    width: 1080px;
+    height: 1920px;
+    background:
+      radial-gradient(900px 900px at 62% 36%, #0c5c4f 0%, rgba(5, 66, 57, 0) 70%),
+      linear-gradient(170deg, #06493f 0%, #054239 45%, #03352e 100%);
+  }
+  [data-format="status"] .headline { left: 56px; right: auto; top: 276px; font-size: 92px; }
+  [data-format="status"] .badge { right: 56px; left: auto; top: 280px; height: 84px; padding: 0 30px; border-radius: 42px; }
+  [data-format="status"] .badge .size { font-size: 50px; top: -1px; }
+  [data-format="status"] .line1 { left: 56px; right: auto; top: 396px; font-size: 50px; gap: 16px; }
+  [data-format="status"] .line1 svg { width: 52px; height: 52px; }
+  [data-format="status"] .line2 { left: 56px; right: auto; bottom: 380px; font-size: 68px; }
+  [data-format="status"] .offer { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; left: 56px; }
+  .price { font-weight: 800; font-size: 132px; letter-spacing: -0.03em; line-height: 0.92; direction: ltr; unicode-bidi: isolate; }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 16px;
+    padding: 8px 8px 8px 22px;
+    border: 3px solid var(--spark);
+    border-radius: 46px;
+    background: rgba(0, 38, 35, 0.55);
+  }
+  .chip svg { width: 44px; height: 44px; flex: none; }
+  .chip .label { font-weight: 700; font-size: 38px; }
+  .chip .code { font-weight: 800; font-size: 36px; letter-spacing: 0.06em; padding: 12px 22px 11px; border-radius: 36px; background: var(--spark); color: var(--forest-noir); direction: ltr; unicode-bidi: isolate; }
+  /* the conditions on two lines that never wrap by themselves: code and last day, then how many orders */
+  .cond { font-weight: 600; font-size: 32px; line-height: 1.3; color: rgba(255, 255, 255, 0.88); }
+  .cond bdi { unicode-bidi: isolate; }
+
+  [data-format="status"][dir="rtl"] .headline { left: auto; right: 56px; }
+  [data-format="status"][dir="rtl"] .badge { right: auto; left: 56px; }
+  [data-format="status"][dir="rtl"] .line1 { left: auto; right: 56px; }
+  [data-format="status"][dir="rtl"] .line2 { left: auto; right: 56px; }
+  [data-format="status"][dir="rtl"] .offer { left: auto; right: 56px; } /* flex-start is the right edge in RTL */
+  [dir="rtl"] .chip { padding: 8px 22px 8px 8px; }
+  [dir="rtl"] .chip svg { transform: scaleX(-1); }
+  [data-format="status"][lang="ar"] .line1 { font-size: 58px; line-height: 1.25; top: 382px; }
+  [data-format="status"][lang="ar"] .line2 { font-size: 78px; line-height: 1.15; bottom: 380px; }
+  [lang="ar"] .chip .label { font-size: 40px; font-weight: 700; line-height: 1.1; }
+  [lang="ar"] .cond { font-size: 33px; line-height: 1.3; }
+  [lang="ar"] .price { font-size: 120px; } /* Cairo's taller lines make the Arabic offer block higher */
+</style>
+</head>
+<body>
+<div class="card" id="card">
+  <svg class="art" id="art" xmlns="http://www.w3.org/2000/svg"></svg>
+  <h1 class="t headline" data-text="headline">Magic Inner Tube</h1>
+  <div class="t badge" data-text="badge"><span class="size">20 × 4.0</span></div>
+  <div class="t line1" data-text="line1">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 1.6 20.6 4.9v6.5c0 5.3-3.6 9.8-8.6 11.2-5-1.4-8.6-5.9-8.6-11.2V4.9Z" fill="#31c6ff"/>
+      <path d="m7.9 12.1 2.9 2.9 5.3-5.5" fill="none" stroke="#002623" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <span id="l1"></span>
+  </div>
+  <div class="t offer" id="offer">
+    <div class="price" data-text="price" id="price"></div>
+    <div class="chip" data-text="chip">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M1.8 6.2h11.4v9.6H1.8Z M13.2 9.2h4.4l3.6 3.6v3H13.2Z" fill="none" stroke="#31c6ff" stroke-width="1.7" stroke-linejoin="round"/>
+        <circle cx="6.3" cy="16.6" r="2" fill="#03352e" stroke="#31c6ff" stroke-width="1.7"/>
+        <circle cx="17.2" cy="16.6" r="2" fill="#03352e" stroke="#31c6ff" stroke-width="1.7"/>
+      </svg>
+      <span class="label" id="ship"></span>
+      <span class="code" id="code">MAGICFREE</span>
+    </div>
+    <div class="cond" data-text="cond" id="cond"></div>
+  </div>
+  <div class="t line2" data-text="line2" id="l2"></div>
+</div>
+
+<script src="threats.js"></script>
+<script>
+// Price and dates are written as the shop writes them for each locale (shared/money.ts `format` and Intl with
+// shared/locales.ts `formatLocale`); build-campaign.mjs recomputes both from those files and refuses a mismatch.
+const COPY = {
+  fr: { dir: 'ltr', l1: 'Protégez-vous des crevaisons', l2: 'N’arrêtez jamais l’aventure',
+    price: '41,99 €', ship: 'Livraison gratuite', cond: ['Code MAGICFREE', 'jusqu’au 31/01/2027', '100 premières commandes'] },
+  en: { dir: 'ltr', l1: 'Protect yourself from punctures', l2: 'Never stop the adventure',
+    price: '€41.99', ship: 'Free shipping', cond: ['Code MAGICFREE', 'until 31/01/2027', 'first 100 orders'] },
+  nl: { dir: 'ltr', l1: 'Bescherm jezelf tegen lekke banden', l2: 'Stop nooit met avontuur',
+    price: '€ 41,99', ship: 'Gratis verzending', cond: ['Code MAGICFREE', 't/m 31-01-2027', 'eerste 100 bestellingen'] },
+  de: { dir: 'ltr', l1: 'Schütz dich vor Platten', l2: 'Dein Abenteuer geht weiter',
+    price: '41,99 €', ship: 'Kostenloser Versand', cond: ['Code MAGICFREE', 'bis 31.01.2027', 'erste 100 Bestellungen'] },
+  es: { dir: 'ltr', l1: 'Protégete de los pinchazos', l2: 'Que nada pare tu aventura',
+    price: '41,99 €', ship: 'Envío gratuito', cond: ['Código MAGICFREE', 'hasta el 31/01/2027', '100 primeros pedidos'] },
+  ar: { dir: 'rtl', l1: 'احمِ نفسك من الثقوب', l2: 'لا توقف مغامراتك',
+    price: '41.99 €', ship: 'شحن مجاني', cond: ['رمز الخصم MAGICFREE', 'حتى 31/01/2027', 'لأول 100 طلب'] },
+}
+const [hashLocale, hashFormat] = location.hash.slice(1).toLowerCase().split('/')
+const locale = COPY[hashLocale] ? hashLocale : 'en'
+const FORMAT = hashFormat === 'status' ? 'status' : 'square'
+const copy = COPY[locale]
+document.documentElement.lang = locale
+document.documentElement.dir = copy.dir
+document.documentElement.dataset.format = FORMAT
+document.getElementById('l1').textContent = copy.l1
+document.getElementById('l2').textContent = copy.l2
+document.getElementById('price').textContent = copy.price
+document.getElementById('ship').textContent = copy.ship
+// the conditions: line one is the code and the last day, line two the number of orders; the code and the
+// date are isolated left-to-right so they read the same inside Arabic
+const condEl = document.getElementById('cond')
+for (const segs of [copy.cond.slice(0, 2), copy.cond.slice(2)]) {
+  const line = document.createElement('div')
+  segs.forEach((segText, i) => {
+    if (i) line.append(' · ')
+    for (const part of segText.split(/(MAGICFREE|\d{2}[/.-]\d{2}[/.-]\d{4})/)) {
+      if (!part) continue
+      if (/^(MAGICFREE|\d{2}[/.-]\d{2}[/.-]\d{4})$/.test(part)) { const b = document.createElement('bdi'); b.dir = 'ltr'; b.textContent = part; line.append(b) } else line.append(part)
+    }
+  })
+  condEl.append(line)
+}
+const RTL = copy.dir === 'rtl'
+
+// ---------------- geometry ----------------
+// The tube photo (tube-ring.png: product-clean.png cut out, the small folded tube removed) with the circles fitted to its rubber ring.
+// The scenery and the threats are mirrored for right-to-left; the photo never is. Everything drawn around the
+// tube scales with it (k), so the square is exactly the v4 square and the status is the same scene, smaller.
+const PHOTO = { src: 'tube-ring.png', w: 1301, h: 1303, ox: 649.52, oy: 645.48, oR: 633.3, ix: 654.17, iy: 634.33, iR: 426.47 }
+const FORMATS = {
+  // R: displayed outer radius of the ring; C: its centre in the left-to-right layout; the ring stands on the trail
+  // THREAT: the thorns and nails a little larger than the tube's scale on the phone format, so they still read
+  square: { W: 1600, H: 1600, R: 465, C: { x: 720, y: 889 }, SLOPE: 0.14, GROUND_B: 1250, THREAT: 1 },
+  status: { W: 1080, H: 1920, R: 290, C: { x: 440, y: 790 }, SLOPE: 0.12, GROUND_B: 1027, THREAT: 1.15 },
+}
+const { W, H, R, C, SLOPE, GROUND_B, THREAT } = FORMATS[FORMAT]
+const k = R / 465
+const K = R / PHOTO.oR
+const CX = RTL ? W - C.x : C.x       // ring centre on the canvas
+const HALO_R = R + 30 * k            // the shield that wraps the tube
+const groundY = (x) => SLOPE * x + GROUND_B // the trail, downhill in reading direction
+const MIRROR = RTL ? { transform: `translate(${W} 0) scale(-1 1)` } : {}
+
+const NS = 'http://www.w3.org/2000/svg'
+const svg = document.getElementById('art')
+for (const [a, v] of [['width', W], ['height', H], ['viewBox', `0 0 ${W} ${H}`]]) svg.setAttribute(a, v)
+const el = (tag, attrs = {}, parent = svg) => { const e = document.createElementNS(NS, tag); for (const key in attrs) e.setAttribute(key, attrs[key]); parent.appendChild(e); return e }
+const rad = (d) => (d * Math.PI) / 180
+const f = (n) => n.toFixed(2)
+const P = (r, a) => [C.x + r * Math.cos(rad(a)), C.y + r * Math.sin(rad(a))] // left-to-right coordinates
+
+const defs = el('defs')
+defs.innerHTML = `
+  <radialGradient id="holeLight" cx="0.5" cy="0.45" r="0.6"><stop offset="0" stop-color="#f3fbf8"/><stop offset="0.65" stop-color="#d3ede6"/><stop offset="1" stop-color="#9fd4c8"/></radialGradient>
+  <radialGradient id="flash"><stop offset="0" stop-color="#ffffff" stop-opacity="0.95"/><stop offset="0.22" stop-color="#c9f1ff" stop-opacity="0.75"/><stop offset="0.6" stop-color="#31c6ff" stop-opacity="0.25"/><stop offset="1" stop-color="#31c6ff" stop-opacity="0"/></radialGradient>
+  <radialGradient id="taper"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#000"/></radialGradient>
+  <linearGradient id="rimFade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff"/><stop offset="0.55" stop-color="#000"/></linearGradient>
+  <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="${f(10 * k)}"/></filter>
+  <filter id="glowWide" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="${f(26 * k)}"/></filter>
+  <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="${f(3 * k)}"/></filter>
+  <filter id="tubeGlow" x="-10%" y="-10%" width="120%" height="120%"><feDropShadow dx="0" dy="0" stdDeviation="${f(9 * k)}" flood-color="#31c6ff" flood-opacity="0.9"/></filter>
+  <filter id="grade" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0.86 0 0 0 0  0 0.9 0 0 0.012  0 0 0.9 0 0.018  0 0 0 1 0"/></filter>
+  <filter id="gradeDepth" x="-10%" y="-40%" width="120%" height="180%" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0.78 0 0 0 0.02  0 0.84 0 0 0.04  0 0 0.84 0 0.05  0 0 0 1 0"/><feGaussianBlur stdDeviation="2.4 0.5"/></filter>
+  <filter id="cyanize" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0.04 0.08 0.02 0 0.06  0.16 0.33 0.06 0 0.3  0.21 0.43 0.08 0 0.42  0 0 0 1 0"/></filter>
+  <filter id="trail" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="18 0"/></filter>
+`
+
+// ---------------- scenery (mirrored for RTL) ----------------
+const scenery = el('g', MIRROR)
+// the two mountain ranges are drawn for the square; elsewhere they are stretched to the width and kept at the same height above the trail
+const hills = el('g', { transform: `translate(0 ${f(GROUND_B - 1250)}) scale(${f(W / 1600)} 1)` }, scenery)
+el('path', { d: 'M0,1070 L130,985 L240,1040 L400,915 L540,1020 L690,950 L850,1050 L1010,930 L1170,1030 L1330,880 L1470,990 L1600,930 L1600,1600 L0,1600 Z', fill: '#8cc5b9', 'fill-opacity': '0.11' }, hills)
+el('path', { d: 'M0,1150 L170,1080 L310,1130 L500,1050 L660,1120 L840,1070 L1020,1140 L1200,1060 L1380,1130 L1600,1070 L1600,1600 L0,1600 Z', fill: '#002623', 'fill-opacity': '0.45' }, hills)
+const g0 = groundY(0), g1 = groundY(W)
+el('path', { d: `M0,${f(g0)} L${W},${f(g1)} L${W},${H} L0,${H} Z`, fill: '#002623' }, scenery)
+el('path', { d: `M0,${f(g0)} L${W},${f(g1)}`, stroke: '#8cc5b9', 'stroke-opacity': '0.45', 'stroke-width': 4 }, scenery)
+el('path', { d: `M0,${f(g0 + 26 * k)} L${W},${f(g1 + 26 * k)}`, stroke: '#8cc5b9', 'stroke-opacity': '0.28', 'stroke-width': 4, 'stroke-dasharray': '22 18' }, scenery)
+for (const [x0, s0] of [[150, 9], [205, 5], [1290, 8], [1350, 5], [1480, 10], [1530, 6]]) {
+  const x = (x0 * W) / 1600, s = s0 * Math.max(k, 0.8)
+  el('ellipse', { cx: f(x), cy: f(groundY(x) - s * 0.55), rx: f(s * 1.6), ry: f(s), fill: '#8cc5b9', 'fill-opacity': '0.35' }, scenery)
+}
+
+// ---------------- the shield halo around the tube ----------------
+const halo = el('g')
+el('circle', { cx: CX, cy: C.y, r: f(R + 20 * k), fill: 'none', stroke: '#31c6ff', 'stroke-width': f(90 * k), 'stroke-opacity': 0.22, filter: 'url(#glowWide)' }, halo)
+el('circle', { cx: CX, cy: C.y, r: f(R + 4 * k), fill: 'none', stroke: '#31c6ff', 'stroke-width': f(26 * k), filter: 'url(#glow)' }, halo)
+el('circle', { cx: CX, cy: C.y, r: f(HALO_R), fill: 'none', stroke: '#31c6ff', 'stroke-width': f(16 * k), 'stroke-opacity': 0.85, filter: 'url(#glow)' }, halo)
+el('circle', { cx: CX, cy: C.y, r: f(HALO_R), fill: 'none', stroke: '#c9f1ff', 'stroke-width': f(Math.max(5 * k, 3.5)) }, halo)
+// contact shadow on the trail
+el('ellipse', { cx: CX, cy: f(C.y + R + 2 * k), rx: f(300 * k), ry: f(18 * k), fill: '#000', 'fill-opacity': 0.45, filter: 'url(#soft)' }, halo)
+
+// ---------------- THE INNER TUBE: the real photo, never mirrored ----------------
+const holeX = CX + (PHOTO.ix - PHOTO.ox) * K
+const holeY = C.y + (PHOTO.iy - PHOTO.oy) * K
+el('circle', { cx: f(holeX), cy: f(holeY), r: f((PHOTO.iR + 8) * K), fill: 'url(#holeLight)' }) // lit from behind: the ring and its valve read sharp
+el('image', { href: PHOTO.src, x: f(CX - PHOTO.ox * K), y: f(C.y - PHOTO.oy * K), width: f(PHOTO.w * K), height: f(PHOTO.h * K), filter: 'url(#tubeGlow)', 'data-tube': '' })
+
+// ---------------- the threats: real thorns and nails (photographs), stopped by the shield (mirrored for RTL) ----------------
+// Each one is drawn in a frame whose origin is the point that meets the shield and whose -x axis points at the
+// tube (threats.js gives each cut-out's size and that tip). Per threat: a ripple and a tapered flash on the
+// shield where the tip meets it, fine particles, a faint motion trail, a soft cast shadow (light from the upper
+// left, as on the tube photo), the photo itself, and the shield's cyan light on the side facing the tube.
+const ASSETS = window.THREAT_ASSETS
+const threats = el('g', MIRROR)
+const band = el('clipPath', { id: 'shieldBand', 'clip-rule': 'evenodd' }, defs)
+const ro = HALO_R + 34 * k, ri = HALO_R - 34 * k
+el('path', { d: `M${f(C.x - ro)},${C.y} a${f(ro)},${f(ro)} 0 1,0 ${f(2 * ro)},0 a${f(ro)},${f(ro)} 0 1,0 ${f(-2 * ro)},0 Z M${f(C.x - ri)},${C.y} a${f(ri)},${f(ri)} 0 1,0 ${f(2 * ri)},0 a${f(ri)},${f(ri)} 0 1,0 ${f(-2 * ri)},0 Z`, 'clip-rule': 'evenodd' }, band)
+let seed = 7
+const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 }
+const THREATS = [
+  { a: -36, turn: 22, gap: 4, asset: 'rose', label: 'thorns', s: 0.86 },
+  { a: -9, turn: -5, gap: 8, asset: 'nail', label: 'nail', s: 1 },
+  { a: 14, turn: -14, gap: 8, asset: 'nail', label: 'nail-2', s: 0.8, depth: true },
+  { a: 42, turn: 8, gap: 4, asset: 'goathead', label: 'goathead', s: 1 },
+]
+for (const t of THREATS) {
+  const A = ASSETS[t.asset]
+  const [ix, iy] = P(HALO_R + 2 * k, t.a)
+  const d = t.a + t.turn
+  const ux = Math.cos(rad(d)), uy = Math.sin(rad(d))
+  const g = el('g', { 'data-threat': t.label }, threats)
+
+  // the shield answers: rings spreading along it, and a short bright stretch of it, both fading away from the tip
+  const ripple = el('g', { 'clip-path': 'url(#shieldBand)' }, g)
+  for (const [r, w, o] of [[14, 2.6, 0.85], [27, 2.2, 0.5], [42, 1.8, 0.28], [60, 1.4, 0.14]]) el('circle', { cx: f(ix), cy: f(iy), r: f(r * k), fill: 'none', stroke: '#c9f1ff', 'stroke-width': f(w * Math.max(k, 0.75)), 'stroke-opacity': o }, ripple)
+  const mask = el('mask', { id: `taper-${t.label}`, maskUnits: 'userSpaceOnUse', x: 0, y: 0, width: W, height: H }, defs)
+  el('circle', { cx: f(ix), cy: f(iy), r: f(95 * k), fill: 'url(#taper)' }, mask)
+  const [ax0, ay0] = P(HALO_R, t.a - 13), [ax1, ay1] = P(HALO_R, t.a + 13)
+  const arc = `M${f(ax0)},${f(ay0)} A${f(HALO_R)},${f(HALO_R)} 0 0,1 ${f(ax1)},${f(ay1)}`
+  const lit = el('g', { mask: `url(#taper-${t.label})` }, g)
+  el('path', { d: arc, fill: 'none', stroke: '#31c6ff', 'stroke-width': f(18 * k), 'stroke-linecap': 'round', filter: 'url(#glow)' }, lit)
+  el('path', { d: arc, fill: 'none', stroke: '#ffffff', 'stroke-width': f(Math.max(4.5 * k, 3)), 'stroke-linecap': 'round' }, lit)
+
+  // the object (everything inside its frame scales with it)
+  const s = t.s * k * THREAT
+  const body = el('g', { transform: `translate(${f(ix + ux * t.gap * k)} ${f(iy + uy * t.gap * k)}) rotate(${f(d)}) scale(${f(s)})` }, g)
+  const img = (attrs) => el('image', { href: A.file, x: f(-A.ax), y: f(-A.ay), width: A.w, height: A.h, preserveAspectRatio: 'none', ...attrs }, body)
+  // cast shadow: world offset (14, 22) x k brought into this frame (mirrored group in RTL, then rotated by d)
+  const wx = RTL ? -14 : 14, wy = 22
+  const sdx = (wx * Math.cos(rad(-d)) - wy * Math.sin(rad(-d))) / (t.s * THREAT), sdy = (wx * Math.sin(rad(-d)) + wy * Math.cos(rad(-d))) / (t.s * THREAT)
+  const sh = el('filter', { id: `shadow-${t.label}`, x: '-60%', y: '-60%', width: '220%', height: '220%', 'color-interpolation-filters': 'sRGB' }, defs)
+  el('feGaussianBlur', { in: 'SourceAlpha', stdDeviation: 7 }, sh)
+  el('feOffset', { dx: f(sdx), dy: f(sdy) }, sh)
+  el('feColorMatrix', { type: 'matrix', values: '0 0 0 0 0  0 0 0 0 0.06  0 0 0 0 0.05  0 0 0 0.55 0' }, sh)
+  img({ filter: `url(#shadow-${t.label})` })
+  img({ filter: 'url(#trail)', opacity: 0.22, transform: 'translate(34 0)' })
+  img({ filter: t.depth ? 'url(#gradeDepth)' : 'url(#grade)' })
+  const rim = el('mask', { id: `rim-${t.label}`, maskUnits: 'userSpaceOnUse', x: -A.ax - 20, y: -A.ay - 20, width: A.w + 40, height: A.h + 40 }, defs)
+  el('rect', { x: f(-A.ax), y: f(-A.ay), width: A.w, height: A.h, fill: 'url(#rimFade)' }, rim)
+  img({ filter: 'url(#cyanize)', mask: `url(#rim-${t.label})`, style: 'mix-blend-mode:screen', opacity: t.depth ? 0.45 : 0.6 })
+
+  // the flash where the tip meets the shield, and fine particles thrown off along it
+  el('circle', { cx: f(ix), cy: f(iy), r: f(40 * k), fill: 'url(#flash)', style: 'mix-blend-mode:screen' }, g)
+  const sparks = el('g', {}, g)
+  for (let i = 0; i < 16; i++) {
+    const side = i % 2 ? 1 : -1
+    const ang = t.a + side * (25 + rnd() * 70)
+    const dist = (16 + rnd() * 62) * k
+    const [px, py] = [ix + dist * Math.cos(rad(ang)), iy + dist * Math.sin(rad(ang))]
+    const r = (0.9 + rnd() * 2.1) * Math.max(k, 0.8)
+    el('circle', { cx: f(px), cy: f(py), r: f(r * 2.6), fill: '#31c6ff', 'fill-opacity': 0.35, filter: 'url(#soft)' }, sparks)
+    el('circle', { cx: f(px), cy: f(py), r: f(r), fill: '#ffffff', 'fill-opacity': f(0.55 + rnd() * 0.45) }, sparks)
+  }
+}
+
+// the zone the layout guard keeps text out of: the tube and its shield
+el('circle', { id: 'zone-hero', cx: f(CX), cy: C.y, r: f(HALO_R + 14 * k), fill: 'none' })
+
+// ---------------- fit the copy, once the fonts and the photos are really there ----------------
+const fit = (node, maxW) => { let fs = parseFloat(getComputedStyle(node).fontSize); while (node.getBoundingClientRect().width > maxW && fs > 20) { fs -= 1; node.style.fontSize = fs + 'px' } }
+const photoLoaded = Promise.all([...svg.querySelectorAll('image')].map((img) => new Promise((resolve, reject) => { img.addEventListener('load', resolve); img.addEventListener('error', () => reject(new Error('image failed: ' + img.getAttribute('href')))) })))
+Promise.all([
+  document.fonts.load('800 124px Manrope', 'Magic Inner Tube 20 × 4.0 ' + copy.price),
+  document.fonts.load('700 68px Manrope', copy.l1 + copy.ship),
+  document.fonts.load('600 31px Manrope', copy.cond.join(' · ')),
+  document.fonts.load('800 86px Manrope', copy.l2 + 'MAGICFREE'),
+  document.fonts.load('700 76px Cairo', 'احمِ نفسك شحن مجاني'),
+  document.fonts.load('800 100px Cairo', 'لا توقف'),
+  photoLoaded,
+]).then(() => {
+  const inner = FORMAT === 'status' ? W - 112 : 1380
+  const badgeW = document.querySelector('.badge').getBoundingClientRect().width
+  fit(document.querySelector('.headline'), inner - badgeW - (FORMAT === 'status' ? 24 : 50))
+  fit(document.querySelector('.line1'), inner)
+  fit(document.querySelector('.line2'), inner)
+  if (FORMAT === 'status') {
+    // the offer sits right above line 2, whose bottom is the edge of WhatsApp's caption area
+    const l2 = document.getElementById('l2').getBoundingClientRect()
+    document.getElementById('offer').style.bottom = (H - l2.top + 20) + 'px'
+  }
+  window.__layout = { SLOPE, GROUND_B, RTL, W, H, FORMAT }
+  document.body.dataset.ready = '1'
+})
+</script>
+</body>
+</html>
