@@ -237,6 +237,29 @@ that opens its own connection leaves the production connection path untested —
 that is how a driver that could only speak to one vendor's proxy passed eighty
 "real database" tests.
 
+**What the gates taught — do not relearn these.** Each cost real time here.
+
+1. **A gate early in a sequential CI job hides every gate behind it.** The
+   `candidate` job runs the simulator first; when it failed, the job stopped
+   and the frontend, money, Playwright, axe, RTL and visual steps never ran —
+   red for ten days while five gates sat untested. So: never leave a red gate
+   "to look at later", and when you fix one, re-run the WHOLE job — re-greening
+   the simulator once surfaced three dormant failures in the steps it had been
+   masking.
+2. **No fixed sleeps in a browser gate.** Data that loads AFTER navigation —
+   the basket fetches `/api/cart/price` once mounted — must be awaited by
+   condition (`waitForFunction` / `page.waitForResponse` / `expect.poll` / a
+   web-first assertion), never `page.waitForTimeout`, which passes on a fast
+   machine and flakes under CI load. A 2.5s sleep in the simulator is exactly
+   how the basket-price check produced a false "price differs".
+3. **`gh run watch` and `--exit-status` can report success on a run that
+   concluded in failure** (an advisory job that "skipped" masks it). Before you
+   call CI green, confirm each job's own conclusion.
+
+The feed-coverage and visual-baseline rules the candidate rig depends on live
+where the rig is documented:
+[docs/testing/BROWSER_GATES.md](docs/testing/BROWSER_GATES.md).
+
 ---
 
 ## Environment
