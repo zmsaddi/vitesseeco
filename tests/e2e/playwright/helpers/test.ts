@@ -63,6 +63,18 @@ const IGNORABLE_CONSOLE: Array<{ pattern: RegExp; reason: string }> = [
     pattern: /net::ERR_INSUFFICIENT_RESOURCES/,
     reason: 'harness-side socket exhaustion — the candidate never saw the request',
   },
+  {
+    // The payment SDK pulls in a Google library that fires a fire-and-forget
+    // telemetry beacon to apis.google.com (gen_204). Our CSP deliberately has
+    // no such connect-src, so the browser refuses it and logs an error — which
+    // is the privacy-preserving behaviour we WANT, not a first-party fault. No
+    // code of ours touches it, and whether the beacon fires before teardown is
+    // a race, so it is noise that must not randomly redden the gate. Scoped to
+    // the Google host refused by OUR CSP, so a genuine first-party CSP break
+    // still fails.
+    pattern: /apis\.google\.com.*Content Security Policy/i,
+    reason: 'Google telemetry beacon, intentionally refused by our CSP',
+  },
 ]
 
 interface Harness {
