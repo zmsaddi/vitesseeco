@@ -64,16 +64,22 @@ const IGNORABLE_CONSOLE: Array<{ pattern: RegExp; reason: string }> = [
     reason: 'harness-side socket exhaustion — the candidate never saw the request',
   },
   {
-    // The payment SDK pulls in a Google library that fires a fire-and-forget
-    // telemetry beacon to apis.google.com (gen_204). Our CSP deliberately has
-    // no such connect-src, so the browser refuses it and logs an error — which
-    // is the privacy-preserving behaviour we WANT, not a first-party fault. No
-    // code of ours touches it, and whether the beacon fires before teardown is
-    // a race, so it is noise that must not randomly redden the gate. Scoped to
-    // the Google host refused by OUR CSP, so a genuine first-party CSP break
-    // still fails.
-    pattern: /apis\.google\.com.*Content Security Policy/i,
-    reason: 'Google telemetry beacon, intentionally refused by our CSP',
+    // The payment SDK pulls in a Google library that fires fire-and-forget
+    // telemetry: a gen_204 beacon to apis.google.com, and CSI instrumentation
+    // IMAGE beacons to csi.gstatic.com (gapi_global / gapi_module / survey
+    // opt-in). Our CSP deliberately allows neither — connect-src has no
+    // apis.google.com, and img-src lists www.gstatic.com but NOT the csi.
+    // telemetry subdomain — so the browser refuses them and logs an error,
+    // which is the privacy-preserving behaviour we WANT, not a first-party
+    // fault. No code of ours touches them, and whether any given beacon fires
+    // before teardown is a race, so they are noise that must not randomly
+    // redden the gate (it did, intermittently, on the confirmation page: the
+    // narrower apis.google.com-only form of this entry missed the csi.gstatic
+    // image beacons). Scoped to the Google telemetry hosts refused by OUR CSP,
+    // so a genuine first-party CSP break — a refused src on 127.0.0.1 or
+    // cdn.sanity.io — still fails.
+    pattern: /(?:apis\.google\.com|csi\.gstatic\.com).*Content Security Policy/i,
+    reason: 'Google telemetry beacons (gen_204 + CSI), intentionally refused by our CSP',
   },
 ]
 
