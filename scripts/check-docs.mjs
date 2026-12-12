@@ -79,7 +79,10 @@ function markdownFiles(target, out = []) {
     return out
   }
   for (const name of readdirSync(full)) {
-    if (name === 'node_modules' || name.startsWith('.')) continue
+    // `superpowers/` is transient agent scratch (brainstorms and plans that
+    // name files they intend to create). It is not curated project docs and is
+    // not even tracked, so its aspirational paths must not gate a commit.
+    if (name === 'node_modules' || name === 'superpowers' || name.startsWith('.')) continue
     markdownFiles(join(target, name), out)
   }
   return out
