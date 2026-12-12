@@ -7,7 +7,7 @@
 > webhook that did was disabled on 2026-10-05. A local `master` checked out
 > before the cutover is the old root-level structure and is not what ships;
 > check `git ls-remote origin master rebuild` before believing otherwise.
-> **Last verified against the code:** 2026-08-08.
+> **Last verified against the code:** 2026-12-12.
 > Every path, command and variable below was checked to exist. If something here
 > is wrong, the document is the bug — fix it in the same commit.
 
@@ -83,7 +83,7 @@ Six habits, each of which exists because its absence cost something here.
 npm run dev                 # dev server
 npm run build               # production build — clear .nuxt first if in any doubt
 npm run test                # unit + integration (integration needs a database)
-npm run test:unit           # 558 tests, no database needed
+npm run test:unit           # the unit suite, no database needed
 npm run dev:db              # embedded PostgreSQL on 5544 + migrations, data in .devdb/
 npm run migrate             # apply SQL migrations to $DATABASE_URL — idempotent; the prod release step
 npm run seed:inventory      # stock rows from the live catalogue
@@ -236,6 +236,29 @@ Integration tests must route through `db()`, the production accessor. A harness
 that opens its own connection leaves the production connection path untested —
 that is how a driver that could only speak to one vendor's proxy passed eighty
 "real database" tests.
+
+**What the gates taught — do not relearn these.** Each cost real time here.
+
+1. **A gate early in a sequential CI job hides every gate behind it.** The
+   `candidate` job runs the simulator first; when it failed, the job stopped
+   and the frontend, money, Playwright, axe, RTL and visual steps never ran —
+   red for ten days while five gates sat untested. So: never leave a red gate
+   "to look at later", and when you fix one, re-run the WHOLE job — re-greening
+   the simulator once surfaced three dormant failures in the steps it had been
+   masking.
+2. **No fixed sleeps in a browser gate.** Data that loads AFTER navigation —
+   the basket fetches `/api/cart/price` once mounted — must be awaited by
+   condition (`waitForFunction` / `page.waitForResponse` / `expect.poll` / a
+   web-first assertion), never `page.waitForTimeout`, which passes on a fast
+   machine and flakes under CI load. A 2.5s sleep in the simulator is exactly
+   how the basket-price check produced a false "price differs".
+3. **`gh run watch` and `--exit-status` can report success on a run that
+   concluded in failure** (an advisory job that "skipped" masks it). Before you
+   call CI green, confirm each job's own conclusion.
+
+The feed-coverage and visual-baseline rules the candidate rig depends on live
+where the rig is documented:
+[docs/testing/BROWSER_GATES.md](docs/testing/BROWSER_GATES.md).
 
 ---
 

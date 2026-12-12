@@ -3,7 +3,7 @@
 > How a pull request gets tested from a real browser against an artifact built
 > from its own commit — with a catalogue and a database that cannot drift,
 > vanish, or need a secret.
-> **Last verified against the code: 2026-08-09.** If something here is wrong,
+> **Last verified against the code: 2026-12-12.** If something here is wrong,
 > the document is the bug — fix it in the same commit.
 
 ## The rig
@@ -20,11 +20,19 @@ The fixture catalogue is served by [`server/catalog/fixture.ts`](../../server/ca
 a fake Sanity client dispatching the same GROQ constants the production client
 sends, over documents stored in the projected shape those queries return — so
 the whole `parse.ts` validation pipeline runs unchanged. Six products, four
-categories, four shipping methods, three promo codes (`FIXTURE10`, ten percent;
+categories, six shipping methods, three promo codes (`FIXTURE10`, ten percent;
 `FIXTUREFREESHIP`, free shipping; `FIXTUREEXPIRED`, free shipping past its end
 date — a campaign link opened after the campaign), one article, two FAQ
-entries; at least five products must stay sellable or the Merchant feeds
-refuse to publish (`MINIMUM_PLAUSIBLE_OFFERS`).
+entries. The six shipping methods are store pickup, two French (free in
+Vienne, then standard), Benelux, a German western-postcode zone and a Spanish
+zone — chosen so that EVERY Merchant feed market (FR, NL, DE, ES) carries
+shipping and so clears the five-offer floor below which a feed refuses to
+publish (`MINIMUM_PLAUSIBLE_OFFERS`). A feed lists a product only for a market
+it can ship to, so a fixture with no German or Spanish method silently 503'd
+the DE and ES feeds; that it no longer can is proven without a database by
+[`tests/unit/merchant-feed.spec.ts`](../../tests/unit/merchant-feed.spec.ts),
+which runs the feed's own shipping logic over the fixture and asserts each feed
+market reaches five offers.
 
 **Activation is a runtime contract, not a flag.** Setting
 `CATALOG_SOURCE=fixture` at build time is inert; on the first catalogue read

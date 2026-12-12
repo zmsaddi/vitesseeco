@@ -1,0 +1,28 @@
+﻿VITESSE ECO — COULEURS
+
+Famille        Ton      HEX       RVB           CMJN
+--------------------------------------------------------------
+Forest         clair    #428177   66 129 119    76 32 54 10
+Forest         profond  #054239   5 66 57       89 49 70 50
+Forest         noir     #002623   0 38 35       87 59 68 71
+Blé doré       clair    #EDEBE0   237 235 224   6 9 19 0
+Blé doré       moyen    #B9A779   185 167 121   20 29 52 7
+Blé doré       profond  #988561   152 133 97    39 46 67 20
+Terre d’ombre  clair    #6B1F2A   107 31 42     35 92 72 46
+Terre d’ombre  profond  #4A151E   74 21 30      44 86 68 65
+Terre d’ombre  noir     #260F14   38 15 20      60 75 64 79
+Anthracite     blanc    #FFFFFF   255 255 255   0 0 0 0
+Anthracite     moyen    #3D3A3B   61 58 59      67 53 60 50
+Anthracite     noir     #161616   22 22 22      73 67 65 80
+
+Hors palette :
+  Étincelle (éclair du logo uniquement)   dégradé #31C6FF -> #0077FF
+  Teinte Forest (« Eco » sur fond sombre) #8CC5B9
+
+Rôles :
+  Forest agit (boutons, liens).  Blé doré est l’identité (le cerf, le papier).
+  Terre d’ombre alerte (erreurs, soldes).  Anthracite parle (le texte).
+  L’étincelle électrise (l’éclair, rien d’autre).
+
+Les valeurs CMJN sont celles du guide de marque. Demandez une épreuve à
+l’imprimeur avant un tirage : le Forest profond varie selon le papier.
