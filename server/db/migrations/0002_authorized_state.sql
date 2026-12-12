@@ -3,8 +3,8 @@
 -- timestamp it stamps.
 --
 -- Idempotent on purpose, like 0001: the dev database and the candidate seed
--- replay every migration file on start, and production applies this by hand
--- against Neon — a second run must be a no-op, not an error. The enum value is
+-- replay every migration file on start, and production applies this with
+-- `npm run migrate` — a second run must be a no-op, not an error. The enum value is
 -- permanent (PostgreSQL cannot drop one).
 ALTER TYPE "order_status" ADD VALUE IF NOT EXISTS 'authorized' BEFORE 'paid';
 --> statement-breakpoint

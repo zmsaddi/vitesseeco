@@ -105,7 +105,7 @@ server/
   services/   orders · pricing · stock · promo · orderState · audit · maintenance
 shared/       used by BOTH sides: money, locales, markets, schemas, errors, organisation, campaign (the home page's running promotion and the pure rule for what it may claim)
 tests/        31 unit files · 16 integration files · 5 browser gates · Playwright candidate specs (e2e/playwright/)
-scripts/      14 gate and tooling scripts
+scripts/      15 gate and tooling scripts
 cms/          Sanity Studio — its own app, excluded from the Vercel build
 ```
 

@@ -85,6 +85,7 @@ npm run build               # production build — clear .nuxt first if in any d
 npm run test                # unit + integration (integration needs a database)
 npm run test:unit           # 558 tests, no database needed
 npm run dev:db              # embedded PostgreSQL on 5544 + migrations, data in .devdb/
+npm run migrate             # apply SQL migrations to $DATABASE_URL — idempotent; the prod release step
 npm run seed:inventory      # stock rows from the live catalogue
 npm run simulate -- <url>   # browser sweep: 19 pages × 6 locales, feeds, purchase path
 npm run test:money -- <url> # the critical path, asserted in the database
@@ -103,6 +104,13 @@ client-side cannot show a server-side rendering defect. The deterministic
 candidate rig behind them — fixture catalogue (`CATALOG_SOURCE=fixture`),
 seeded PostgreSQL (`scripts/seed-candidate.mjs`), snapshot policy — is
 documented in [docs/testing/BROWSER_GATES.md](docs/testing/BROWSER_GATES.md).
+
+**After any deploy whose commit adds a migration, run `npm run migrate` against the
+production `DATABASE_URL` (Neon).** Prod is NOT migrated automatically. Migrations are
+idempotent, so replaying every file is a safe no-op on a current database. Skipping
+this once took the whole shop down — every `insert into orders` 500'd because a column
+the release had added did not exist in prod, and the failure surfaced only as a generic
+"on our side" 500. It is a release step, not an optional one.
 
 ---
 
