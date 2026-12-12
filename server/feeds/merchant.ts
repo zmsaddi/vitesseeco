@@ -30,7 +30,7 @@ import { toDecimalString, fromEuros, add, type Cents } from '../../shared/money'
 import { groupId } from '../../shared/product-group'
 import { localizedUrl, type LocaleCode } from '../../shared/locales'
 import { marketForLocale } from '../../shared/markets'
-import { toShippingClass, type ShippingClass } from '../../shared/shippingClass'
+import { SHIPPING_CLASSES, toShippingClass, type ShippingClass } from '../../shared/shippingClass'
 
 export type FeedLocale = Extract<LocaleCode, 'fr' | 'nl' | 'de' | 'es' | 'en'>
 
@@ -119,11 +119,74 @@ interface SellingTerms {
   }> | null
 }
 
-interface ShippingRule {
+export interface ShippingRule {
   shippingClass: ShippingClass
   country: string
   price: number
   postalPrefixes: string[]
+}
+
+/**
+ * Countries where Google honours a postal code inside the feed's `shipping`
+ * attribute (product data specification). A rate scoped to part of any other
+ * country cannot be expressed in the feed at all — Spain is the one that bites
+ * us, the van reaching only the Basque provinces.
+ */
+export const FEED_POSTAL_COUNTRIES = new Set(['AU', 'BR', 'CA', 'FR', 'DE', 'IN', 'NZ', 'GB', 'US'])
+
+/**
+ * The `shipping` entries for one delivery rule.
+ *
+ * Google's `shipping` attribute takes ONE location per entry: a single country,
+ * optionally narrowed by ONE postal code. Stacking many postal codes in one
+ * entry — which is what we used to do for the van's region in Germany and Spain
+ * — is not a valid entry, and Google answered by voiding the WHOLE shipping
+ * attribute for the offer, so a bike showed "no shipping information" and was
+ * disapproved in every destination of each feed it appeared in, the countrywide
+ * ones included. So a postal-scoped rate is emitted as one entry per prefix,
+ * never stacked.
+ *
+ * Where a rate is scoped by postal code to a country Google does not accept
+ * postal codes for, the region cannot be expressed: we return nothing rather
+ * than fall back to a countrywide rate, which would promise delivery we refuse
+ * at the till — the misrepresentation that suspends an account.
+ */
+export function shippingEntriesFor(rule: ShippingRule): string[] {
+  const entry = (location: string) =>
+    `\n    <g:shipping>\n      <g:country>${rule.country}</g:country>` +
+    location +
+    `\n      <g:price>${rule.price.toFixed(2)} EUR</g:price>\n    </g:shipping>`
+  if (rule.postalPrefixes.length === 0) return [entry('')]
+  if (FEED_POSTAL_COUNTRIES.has(rule.country)) {
+    return rule.postalPrefixes.map((prefix) => entry(`\n      <g:postal_code>${esc(prefix)}*</g:postal_code>`))
+  }
+  return []
+}
+
+/**
+ * Per class: the XML of every valid `shipping` entry, and the set of countries
+ * the class can actually be quoted to. A market whose country is absent here
+ * cannot be served a product of this class, so the offer is withheld from its
+ * feed rather than listed with no shipping cost (which Google disapproves) or a
+ * countrywide rate we would not honour.
+ */
+export function buildShippingByClass(
+  shippingRules: ShippingRule[]
+): Record<ShippingClass, { xml: string; countries: Set<string> }> {
+  const byClass = {} as Record<ShippingClass, { xml: string; countries: Set<string> }>
+  for (const shippingClass of SHIPPING_CLASSES) {
+    const entries: string[] = []
+    const countries = new Set<string>()
+    for (const rule of shippingRules.filter((rule) => rule.shippingClass === shippingClass)) {
+      const emitted = shippingEntriesFor(rule)
+      if (emitted.length > 0) {
+        entries.push(...emitted)
+        countries.add(rule.country)
+      }
+    }
+    byClass[shippingClass] = { xml: entries.join(''), countries }
+  }
+  return byClass
 }
 
 /**
@@ -225,21 +288,7 @@ export async function buildMerchantFeed(locale: FeedLocale): Promise<BuiltFeed> 
 
   // Each item advertises the rates a basket of it alone would be quoted: a
   // tube its postage, a bike the van. Built once per class, not per item.
-  const shippingXmlFor = (shippingClass: ShippingClass): string =>
-    shippingRules
-      .filter((rule) => rule.shippingClass === shippingClass)
-      .map(
-        (rule) =>
-          `\n    <g:shipping>\n      <g:country>${rule.country}</g:country>` +
-          rule.postalPrefixes.map((prefix) => `\n      <g:postal_code>${esc(prefix)}*</g:postal_code>`).join('') +
-          `\n      <g:price>${rule.price.toFixed(2)} EUR</g:price>\n    </g:shipping>`
-      )
-      .join('')
-  const shippingXml: Record<ShippingClass, string> = {
-    bulky: shippingXmlFor('bulky'),
-    heavy: shippingXmlFor('heavy'),
-    parcel: shippingXmlFor('parcel'),
-  }
+  const shippingByClass = buildShippingByClass(shippingRules)
 
   const stats: FeedStats = {
     offers: 0,
@@ -258,6 +307,15 @@ export async function buildMerchantFeed(locale: FeedLocale): Promise<BuiltFeed> 
       // A product with no name, no slug, no image or no price cannot be listed;
       // sending it anyway earns a disapproval that counts against the account.
       if (!product.slug || !name || !image || product.price == null || product.price <= 0) return []
+
+      // Withhold a product from a market's feed when we cannot quote it shipping
+      // to that market. A bike reaches only the Basque provinces of Spain, which
+      // Google's feed cannot express (no postal codes for Spain), so listing it
+      // in the Spanish feed only earns a "shipping cost required" disapproval
+      // while promising nothing we can keep. Google requires a shipping cost for
+      // the destination, so no cost means no honest listing.
+      const shippingClass = toShippingClass(product.shippingClass)
+      if (!shippingByClass[shippingClass].countries.has(market.country)) return []
 
       stats.products += 1
 
@@ -324,7 +382,7 @@ export async function buildMerchantFeed(locale: FeedLocale): Promise<BuiltFeed> 
     }${product.modelFamily ? `\n    <g:item_group_id>${esc(groupId(product.modelFamily))}</g:item_group_id>` : ''}
     <g:google_product_category>${esc(googleCategory)}</g:google_product_category>${
       productType ? `\n    <g:product_type>${esc(productType)}</g:product_type>` : ''
-    }${shippingXml[toShippingClass(product.shippingClass)]}
+    }${shippingByClass[shippingClass].xml}
   </item>`
       }
 
