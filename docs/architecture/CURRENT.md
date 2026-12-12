@@ -4,7 +4,7 @@
 > [../archive/](../archive/) disagrees with this file, this file wins — that
 > material describes a rebuild that finished and a cutover that happened.
 >
-> **Verified against the code and against `git`:** 2026-08-26.
+> **Verified against the code and against `git`:** 2026-12-12.
 > Every count and path below was produced by a command. If one is wrong, the
 > document is the bug — fix it in the same commit.
 
@@ -15,13 +15,15 @@
 | | |
 |---|---|
 | Production | `vitesse-eco.fr`, built from **`master`** on Vercel |
-| `origin/master` and `origin/rebuild` | **the same commit** — the cutover happened 2026-07-30 |
+| `origin/rebuild` | **frozen at `d548f17`, behind `master`** — the cutover branch (2026-07-30); `master` has moved on and rebuild's Vercel preview alias is gone (410). Nothing should point at it |
 | `origin/master-legacy` | the pre-cutover tree, kept for history. Do not build from it |
 | `origin/paypal-sandbox-test` | an unmerged experiment. Not part of the running system |
 
-`rebuild` is no longer a development line. It is a second name for the same
-history, kept because the deployment and the CI were both wired to it during
-the cutover. Work on a topic branch and merge to `master`.
+`rebuild` was the development line through the cutover, and the deployment and
+CI were both wired to it then. It has not advanced since `d548f17`; `master`
+has. So the two are **no longer the same commit** — confirm with
+`git ls-remote origin master rebuild` — and nothing should build from or point
+at `rebuild`. Work on a topic branch and merge to `master`.
 
 A local `master` checked out before 2026-07-30 is the old root-level structure
 and is **not** what ships. Check `git ls-remote origin master rebuild` before
@@ -37,8 +39,8 @@ It runs on `master` and `rebuild`, on push and on pull request.
 | Job | Proves |
 |---|---|
 | `static` | locale parity · no raw hex · 18 invariants · documentation · Merchant feed guard · types |
-| `unit` | 373 tests, pure logic, no I/O |
-| `integration` | 108 tests against **real PostgreSQL 17**, then `scripts/assert-suite-ran.mjs` proves they were not skipped |
+| `unit` | 634 tests, pure logic, no I/O |
+| `integration` | 226 tests against **real PostgreSQL 17**, then `scripts/assert-suite-ran.mjs` proves they were not skipped |
 | `build` | production build and the bundle budget |
 | `candidate` | builds **this commit**, seeds a real PostgreSQL and the committed fixture catalogue (`CATALOG_SOURCE=fixture` — no secret needed; activation is a runtime contract: `CANDIDATE_TEST_RIG=1` + loopback site/database, and never on Vercel), serves it on `127.0.0.1:3000`, then runs the 6-locale simulator, the frontend gate, the money gate, and the four Playwright suites (functional · axe · RTL/reflow · visual) against it |
 | `production-smoke` | Lighthouse against the live site. Advisory, and **not** a statement about the commit — Vercel deploys in parallel with this workflow |

@@ -7,7 +7,7 @@
 > webhook that did was disabled on 2026-10-05. A local `master` checked out
 > before the cutover is the old root-level structure and is not what ships;
 > check `git ls-remote origin master rebuild` before believing otherwise.
-> **Last verified against the code:** 2026-08-08.
+> **Last verified against the code:** 2026-12-12.
 > Every path, command and variable below was checked to exist. If something here
 > is wrong, the document is the bug — fix it in the same commit.
 
@@ -83,7 +83,7 @@ Six habits, each of which exists because its absence cost something here.
 npm run dev                 # dev server
 npm run build               # production build — clear .nuxt first if in any doubt
 npm run test                # unit + integration (integration needs a database)
-npm run test:unit           # 558 tests, no database needed
+npm run test:unit           # 634 tests, no database needed
 npm run dev:db              # embedded PostgreSQL on 5544 + migrations, data in .devdb/
 npm run migrate             # apply SQL migrations to $DATABASE_URL — idempotent; the prod release step
 npm run seed:inventory      # stock rows from the live catalogue

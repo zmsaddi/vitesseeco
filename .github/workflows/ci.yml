@@ -4,13 +4,16 @@ name: CI
 #
 # There were two. `ci.yml` guarded `master` and `rebuild.yml` guarded `rebuild`,
 # which made sense while the rebuild was a separate line of work. It stopped
-# making sense at the cutover: `origin/master` and `origin/rebuild` have pointed
-# at the same commit ever since, so every push paid for two runs of overlapping
-# gates — and neither was a superset of the other. The production branch had the
+# making sense at the cutover: `origin/master` and `origin/rebuild` pointed at
+# the same commit, so every push paid for two runs of overlapping gates — and
+# neither was a superset of the other. The production branch had the
 # documentation gate and no integration tests; the rebuild branch had the
 # integration tests, the feed guard and the simulator, and no documentation gate.
 #
 # This file is the union, with the dead parts removed rather than carried.
+# `rebuild` has since been frozen (`d548f17`) and `master` has moved past it, so
+# the `rebuild` trigger below never fires in practice — a harmless vestige kept
+# so a push to that frozen branch would still be gated. New work goes to `master`.
 on:
   push:
     branches: [master, rebuild]
