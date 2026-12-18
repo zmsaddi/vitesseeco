@@ -40,6 +40,7 @@ vi.mock('../../server/catalog', async () => {
       price: 95000,
       compareAtPrice: null,
       sku: BIKE,
+      productType: 'bike' as const,
       shippingClass: 'bulky' as const,
     },
     [TUBE]: {
@@ -51,6 +52,7 @@ vi.mock('../../server/catalog', async () => {
       price: 4199,
       compareAtPrice: null,
       sku: TUBE,
+      productType: 'spare_part' as const,
       shippingClass: 'parcel' as const,
     },
   }
@@ -82,8 +84,22 @@ vi.mock('../../server/catalog', async () => {
           validUntil: null,
           isActive: true,
           applicableProductIds: [TUBE],
+          applicableProductTypes: [],
         }
-      : null,
+      : code === 'VELO50'
+        ? {
+            code: 'VELO50',
+            discountType: 'fixed',
+            value: 5000,
+            minOrderValue: null,
+            maxUses: null,
+            validFrom: null,
+            validUntil: null,
+            isActive: true,
+            applicableProductIds: [],
+            applicableProductTypes: ['bike'],
+          }
+        : null,
   // Stands in for the class filter in server/catalog/index.ts, which is unit
   // tested there: postage for a parcel basket, the van for anything else.
   shippingMethodsFor: async (_destination: unknown, _locale: unknown, basketClass = 'bulky') =>
@@ -96,6 +112,7 @@ vi.mock('../../server/catalog', async () => {
 // Imported after the stub above is registered by vitest's hoisting, and after
 // ./setup has pointed the production accessor at the scratch database.
 const { placeOrder } = await import('../../server/services/orders')
+const { priceBasket } = await import('../../server/services/pricing')
 
 
 async function countOf(table: 'orders' | 'order_items' | 'stock_reservations' | 'promo_redemptions'): Promise<number> {
@@ -261,6 +278,65 @@ describe.skipIf(!hasDatabase)('placing an order', () => {
         promoCode: 'MAGICFREE',
       })
       await expect(placeOrder(mixed as never)).rejects.toThrow()
+      expect(await countOf('orders')).toBe(0)
+      expect(await countOf('promo_redemptions')).toBe(0)
+    })
+  })
+
+  describe('a fixed code restricted to bikes', () => {
+    async function storedOrder(): Promise<{ subtotal: number; discount: number; total: number; promo: string | null }> {
+      const rows = await testDb().execute<{
+        subtotal_cents: number
+        discount_cents: number
+        total_cents: number
+        promo_code: string | null
+      }>(sql`SELECT subtotal_cents, discount_cents, total_cents, promo_code FROM orders`)
+      const row = rows.rows[0]!
+      return {
+        subtotal: Number(row.subtotal_cents),
+        discount: Number(row.discount_cents),
+        total: Number(row.total_cents),
+        promo: row.promo_code,
+      }
+    }
+
+    it('takes 50 € off the bike, none of it off the tube beside it, and writes it on the order', async () => {
+      const mixed = { lines: [{ productId: BIKE, quantity: 1 }, { productId: TUBE, quantity: 1 }], promoCode: 'velo50' }
+
+      const priced = await priceBasket({ ...mixed, locale: 'fr' })
+      expect(priced.discount).toBe(5000)
+      expect(priced.lines.map((line) => [line.productId, line.discount])).toEqual([
+        [BIKE, 5000],
+        [TUBE, 0],
+      ])
+
+      await placeOrder(order(mixed) as never)
+      expect(await storedOrder()).toEqual({
+        subtotal: 95000 + 4199,
+        discount: 5000,
+        total: 95000 + 4199 - 5000,
+        promo: 'VELO50',
+      })
+      const redemptions = await testDb().execute<{ code: string; discount_cents: number }>(
+        sql`SELECT code, discount_cents FROM promo_redemptions`
+      )
+      expect(redemptions.rows.map((row) => ({ code: row.code, cents: Number(row.discount_cents) }))).toEqual([
+        { code: 'VELO50', cents: 5000 },
+      ])
+    })
+
+    it('refuses the code on a basket with no bike, and writes nothing', async () => {
+      const priced = await priceBasket({ lines: [{ productId: TUBE, quantity: 2 }], locale: 'fr', promoCode: 'VELO50' })
+      expect(priced.promo).toEqual({ code: 'VELO50', applied: false, reason: 'not_applicable' })
+      expect(priced.discount).toBe(0)
+      expect(priced.lines.map((line) => line.discount)).toEqual([0])
+
+      const tubes = order({
+        lines: [{ productId: TUBE, quantity: 2 }],
+        shipping: { methodCode: 'parcel-fr', country: 'FR', postalCode: '75011' },
+        promoCode: 'VELO50',
+      })
+      await expect(placeOrder(tubes as never)).rejects.toThrow(AppError)
       expect(await countOf('orders')).toBe(0)
       expect(await countOf('promo_redemptions')).toBe(0)
     })

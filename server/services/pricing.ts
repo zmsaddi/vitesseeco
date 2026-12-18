@@ -11,17 +11,8 @@
  * HMAC over a price list — 133 lines of cryptography protecting a number that
  * should never have left the server.
  */
-import {
-  ZERO,
-  add,
-  allocateProportionally,
-  applyPercentage,
-  atLeastZero,
-  multiply,
-  subtract,
-  vatIncludedIn,
-  type Cents,
-} from '../../shared/money'
+import { ZERO, add, atLeastZero, multiply, subtract, vatIncludedIn, type Cents } from '../../shared/money'
+import { promoCovers, scopedDiscount, type DiscountLine } from '../../shared/promoScope'
 import { AppError, ERROR_CODES } from '../../shared/errors'
 import type { LocaleCode } from '../../shared/locales'
 import { marketForLocale, type MarketDefinition } from '../../shared/markets'
@@ -173,17 +164,23 @@ export async function priceBasket(request: PriceRequest): Promise<PriceBreakdown
 
   const subtotal = add(...lines.map((line) => line.lineTotal))
 
-  const promo = await resolvePromo(request.promoCode, subtotal, productIds)
+  const promo = await resolvePromo(
+    request.promoCode,
+    subtotal,
+    lines.map((line) => ({
+      productId: line.productId,
+      productType: products.get(line.productId)?.productType ?? null,
+      lineTotal: line.lineTotal,
+    }))
+  )
   const discount = promo.discount
 
-  // Attribute the basket discount across lines by value, so a refund or a
-  // partial cancellation later has a per-line figure that sums back exactly.
-  if (discount > 0) {
-    const shares = allocateProportionally(discount, lines.map((line) => line.lineTotal))
-    lines.forEach((line, index) => {
-      line.discount = shares[index] ?? ZERO
-    })
-  }
+  // The discount is attributed to the lines it was taken from, by value, so a
+  // refund or a partial cancellation later has a per-line figure that sums back
+  // exactly — and a helmet beside a bike-only code keeps its full price.
+  lines.forEach((line, index) => {
+    line.discount = promo.shares[index] ?? ZERO
+  })
 
   const quoted = await resolveShipping(request, subtotal, discount, basketClassFor(products, productIds))
   // Free shipping waives the delivery line and nothing else: the goods keep
@@ -238,6 +235,8 @@ async function nameUnavailable(
 
 interface ResolvedPromo {
   discount: Cents
+  /** Each line's share of `discount`, in basket order. */
+  shares: Cents[]
   /** The code waives delivery instead of reducing the goods. */
   freeShipping: boolean
   summary: { code: string; applied: boolean; reason?: string } | null
@@ -253,13 +252,15 @@ interface ResolvedPromo {
 async function resolvePromo(
   code: string | undefined,
   subtotal: Cents,
-  productIds: readonly string[]
+  lines: readonly DiscountLine[]
 ): Promise<ResolvedPromo> {
-  if (!code) return { discount: ZERO, freeShipping: false, summary: null }
+  const none = lines.map(() => ZERO)
+  if (!code) return { discount: ZERO, shares: none, freeShipping: false, summary: null }
 
   const normalized = code.trim().toUpperCase()
   const reject = (reason: string): ResolvedPromo => ({
     discount: ZERO,
+    shares: none,
     freeShipping: false,
     summary: { code: normalized, applied: false, reason },
   })
@@ -283,20 +284,19 @@ async function resolvePromo(
   }
 
   if (definition.discountType === 'free_shipping') {
-    // Scoped to products, it holds only when EVERY line is one of them. "Free
-    // delivery on the tube" must not become free delivery for the bike that was
-    // put in the same basket — the van costs what the van costs.
-    const scope = new Set(definition.applicableProductIds)
-    if (scope.size > 0 && !productIds.every((id) => scope.has(id))) return reject('not_applicable')
-    return { discount: ZERO, freeShipping: true, summary: { code: normalized, applied: true } }
+    // Scoped, it holds only when EVERY line is covered. "Free delivery on the
+    // tube" must not become free delivery for the bike that was put in the same
+    // basket — the van costs what the van costs.
+    if (!lines.every((line) => promoCovers(definition, line))) return reject('not_applicable')
+    return { discount: ZERO, shares: none, freeShipping: true, summary: { code: normalized, applied: true } }
   }
 
-  const discount =
-    definition.discountType === 'percentage'
-      ? applyPercentage(subtotal, definition.value)
-      : (Math.min(definition.value, subtotal) as Cents)
+  // Scoped, it is taken from the covered lines only: "50 € off a bike" is not
+  // 50 € off the helmet in a basket with no bike.
+  const scoped = scopedDiscount({ ...definition, discountType: definition.discountType }, lines)
+  if (!scoped) return reject('not_applicable')
 
-  return { discount, freeShipping: false, summary: { code: normalized, applied: true } }
+  return { ...scoped, freeShipping: false, summary: { code: normalized, applied: true } }
 }
 
 interface ResolvedShipping {

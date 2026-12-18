@@ -620,6 +620,7 @@ const rawPromoSchema = z.object({
   validUntil: z.string().nullable().optional(),
   isActive: z.boolean().nullable().optional(),
   applicableProductIds: z.array(z.string()).nullable().optional(),
+  applicableProductTypes: z.array(z.string()).nullable().optional(),
 })
 
 export function parsePromo(document: unknown): PromoDefinition | null {
@@ -655,5 +656,6 @@ export function parsePromo(document: unknown): PromoDefinition | null {
     // A product reference may point at a draft id; the published id is what a
     // basket carries.
     applicableProductIds: [...new Set((raw.applicableProductIds ?? []).map((id) => id.replace(/^drafts./, '')))],
+    applicableProductTypes: [...new Set(raw.applicableProductTypes ?? [])],
   }
 }

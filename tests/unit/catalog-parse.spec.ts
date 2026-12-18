@@ -360,6 +360,21 @@ describe('parsePromo', () => {
       expect(parsePromo(FREE)?.applicableProductIds).toEqual([])
     })
   })
+
+  describe('product-type scope', () => {
+    const VELO = { code: 'velo50', discountType: 'fixed', discountValue: 50, isActive: true }
+
+    it('carries the types a code is restricted to, without duplicates', () => {
+      const promo = parsePromo({ ...VELO, applicableProductTypes: ['bike', 'bike'] })
+      expect(promo).toMatchObject({ code: 'VELO50', value: 5000, applicableProductTypes: ['bike'] })
+      expect(parsePromo(VELO)?.applicableProductTypes).toEqual([])
+      expect(parsePromo({ ...VELO, applicableProductTypes: null })?.applicableProductTypes).toEqual([])
+    })
+
+    it('keeps a type it does not recognise, so the code stays narrow instead of covering everything', () => {
+      expect(parsePromo({ ...VELO, applicableProductTypes: ['scooter'] })?.applicableProductTypes).toEqual(['scooter'])
+    })
+  })
 })
 
 describe('parseCategory and parseBrand', () => {

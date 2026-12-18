@@ -66,9 +66,28 @@ export default defineType({
     },
     { name: 'isActive', title: 'نشط', type: 'boolean', initialValue: true },
     {
+      name: 'applicableProductTypes',
+      title: 'أنواع المنتجات المعنية (فارغ = الكل)',
+      description:
+        'مثال: اختر «دراجة» لكود خصم على الدراجات فقط — يشمل كل دراجة، حتى التي تُضاف لاحقاً. النسبة والمبلغ الثابت يُخصمان من هذه المنتجات فقط، ويُرفض الكود إن لم تكن في السلة. الشحن المجاني يُقبل فقط حين تكون كل منتجات السلة منها.',
+      type: 'array',
+      of: [{ type: 'string' }],
+      options: {
+        list: [
+          { title: '🚲 دراجة', value: 'bike' },
+          { title: '🔧 قطعة غيار', value: 'spare_part' },
+          { title: '🎒 إكسسوار', value: 'accessory' },
+          { title: '🧸 أطفال', value: 'kids_car' },
+          { title: '📦 أخرى', value: 'other' },
+        ],
+        layout: 'grid',
+      },
+    },
+    {
       name: 'applicableProducts',
       title: 'المنتجات المعنية (فارغ = الكل)',
-      description: 'تُطبَّق اليوم على الشحن المجاني فقط: الكود يُقبل حين تكون كل منتجات السلة من هذه القائمة. مع النسبة والمبلغ الثابت لا تُقرأ بعد.',
+      description:
+        'منتجات بعينها، تُضاف إلى الأنواع أعلاه. النسبة والمبلغ الثابت يُخصمان من هذه المنتجات فقط؛ الشحن المجاني يُقبل فقط حين تكون كل منتجات السلة منها.',
       type: 'array',
       of: [{ type: 'reference', to: [{ type: 'product' }] }],
     },

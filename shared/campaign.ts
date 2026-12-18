@@ -15,6 +15,7 @@
  * say "free shipping" while the code genuinely gives it, and may only count
  * down a number the database produced.
  */
+import { isScoped, promoCovers } from './promoScope'
 
 export interface CampaignDefinition {
   /** Stable identifier. Keys the visitor's "already seen" memory. */
@@ -54,6 +55,8 @@ export interface CampaignPromo {
   minOrderValue?: number | null
   /** Empty or absent means the code is not restricted to particular products. */
   applicableProductIds?: readonly string[]
+  /** Empty or absent means the code is not restricted to particular product types. */
+  applicableProductTypes?: readonly string[]
 }
 
 /** Why the product is still promoted but free shipping is not offered. */
@@ -92,8 +95,10 @@ export function campaignStatus(input: {
   redemptions: number
   /** The promoted product's id, to check a product-restricted code covers it. */
   productId?: string
+  /** The promoted product's type, to check a type-restricted code covers it. */
+  productType?: string
 }): CampaignStatus {
-  const { campaign, now, promo, redemptions, productId } = input
+  const { campaign, now, promo, redemptions, productId, productType } = input
   const startsAt = Date.parse(campaign.startsAt)
   const endsAt = Date.parse(campaign.endsAt)
   const at = now.getTime()
@@ -115,8 +120,7 @@ export function campaignStatus(input: {
   // A code that takes 10 % off is not free shipping, whatever it is called.
   if (promo.discountType !== FREE_SHIPPING) return without('not_free_shipping')
 
-  const restricted = promo.applicableProductIds ?? []
-  if (restricted.length > 0 && (!productId || !restricted.includes(productId))) {
+  if (isScoped(promo) && (!productId || !promoCovers(promo, { productId, productType }))) {
     return without('not_for_this_product')
   }
 

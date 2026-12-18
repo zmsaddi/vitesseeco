@@ -182,10 +182,17 @@ export interface PromoDefinition {
   validUntil: Date | null
   isActive: boolean
   /**
-   * Products the code is restricted to; empty means every product. Read today
-   * for free shipping only, which applies when EVERY basket line is listed.
+   * The code's restriction, read as one union by shared/promoScope.ts: products
+   * named by id, plus every product of the named types. Both empty means every
+   * product. A percentage or fixed code is taken from the covered lines only;
+   * free shipping applies only when EVERY basket line is covered.
    */
   applicableProductIds: string[]
+  /**
+   * Kept as written, unknown values included: a type nothing matches leaves the
+   * code narrow, where dropping it would widen the code to every product.
+   */
+  applicableProductTypes: string[]
 }
 
 export interface ProductQuery {
