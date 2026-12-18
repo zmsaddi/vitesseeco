@@ -108,6 +108,15 @@ describe('free shipping is offered only while the code genuinely gives it', () =
     )
   })
 
+  it('reads a product-type restriction the way the till does', () => {
+    const onParts = freeShipping({ applicableProductTypes: ['spare_part'] })
+    const at = (productType?: string) =>
+      campaignStatus({ campaign, now: during, promo: onParts, redemptions: 0, productId: 'magic-id', productType })
+    expect(at('spare_part').state).toBe('live_free_shipping')
+    expect(at('bike')).toEqual({ state: 'live_without_free_shipping', reason: 'not_for_this_product' })
+    expect(at(undefined)).toEqual({ state: 'live_without_free_shipping', reason: 'not_for_this_product' })
+  })
+
   it('respects the code’s own validity window', () => {
     const notYet = freeShipping({ validFrom: new Date('2026-12-20T00:00:00+01:00') })
     expect(status(notYet)).toEqual({ state: 'live_without_free_shipping', reason: 'not_yet_valid' })

@@ -52,7 +52,14 @@ async function resolveCampaign(
   // count down, and a missing one has nothing to count.
   const redemptions = promo && promo.maxUses !== null ? await countPromoRedemptions(promo.code) : 0
 
-  const status = campaignStatus({ campaign, now, promo, redemptions, productId: product.id })
+  const status = campaignStatus({
+    campaign,
+    now,
+    promo,
+    redemptions,
+    productId: product.id,
+    productType: product.productType,
+  })
   if (status.state === 'hidden') return null
 
   const picture = (image: ProductImage | null | undefined): CampaignPicture | null =>

@@ -60,6 +60,7 @@ regression anyway.
 | Identity, addresses, orders, stock, sessions, rate limits | **PostgreSQL** (Neon) | never mirrors catalogue text |
 | Prices as displayed | derived from Sanity by `server/services/pricing.ts` | never sent by a browser |
 | Money on a placed order | frozen onto the order row at placement | never recomputed from today's rules |
+| Which basket lines a promo code covers | `shared/promoScope.ts` — product ids plus product types (`bike` covers every bike); a % or fixed code is taken from the covered lines only, free shipping needs every line covered | never a second copy of the rule: pricing and the campaign banner both call it |
 | What a direct purchase ("buy now") buys | **the URL** — `/commande?buy=<productId>&qty=<n>[&promo=<code>]`, written by `shared/buyNow.ts`, read by `shared/readBuyNow.ts` with the order endpoint's own schemas; the order carries `directPurchase`, and `server/api/checkout/start.post.ts` writes the same line into the address Stripe returns to, so `/commande/confirmation` knows it from its URL even in a tab a bank's app opened | never the basket: a direct purchase neither reads nor changes it, and its confirmation never empties it; a link that does not read is called broken, never turned into a basket checkout |
 | Campaign short links (`/magic`, `/nl/magic`…) | **`shared/shortLinks.ts`** — one word per campaign, applied to every locale prefix as a route rule in `nuxt.config.ts`: a 302 to the direct purchase above, built with `shared/buyNow.ts` | never a 301 (the target changes with the campaign); never a hand-written checkout URL |
 | Whether an online order was paid | **the provider** — the sweep asks Stripe (or reads the PayPal capture) before cancelling (`server/payments/reconcile.ts`); a webhook that failed is re-claimed by the provider's retry (`server/services/webhookClaims.ts`) | never cancelled on our database's word alone; a payment that lands after its hold expired takes its stock from the order lines (`takeStockForLatePayment`) |
@@ -105,8 +106,8 @@ server/
   payments/   adapter registry — cod · in_store · stripe · paypal (a TEMPORARY direct bridge while Stripe's own PayPal support awaits activation; removal recipe in server/payments/paypal.ts)
   security/   handler, session, crypto, rateLimit, request, headers, captcha
   services/   orders · pricing · stock · promo · orderState · audit · maintenance
-shared/       used by BOTH sides: money, locales, markets, schemas, errors, organisation, campaign (the home page's running promotion and the pure rule for what it may claim)
-tests/        31 unit files · 16 integration files · 5 browser gates · Playwright candidate specs (e2e/playwright/)
+shared/       used by BOTH sides: money, locales, markets, schemas, errors, organisation, campaign (the home page's running promotion and the pure rule for what it may claim), promoScope (which lines a code covers — by product id or by product type — read by the till and the banner alike)
+tests/        32 unit files · 16 integration files · 5 browser gates · Playwright candidate specs (e2e/playwright/)
 scripts/      15 gate and tooling scripts
 cms/          Sanity Studio — its own app, excluded from the Vercel build
 ```

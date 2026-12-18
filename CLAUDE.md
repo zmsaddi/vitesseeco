@@ -132,11 +132,11 @@ server/
   services/                ← orders, stock, pricing, promo, orderState, audit, maintenance
   payments/                ← adapter registry (index.ts): stripe | cod | in_store — linkInvoices + handover invoice Payment Link sales from admin/factures — plus paypal, a TEMPORARY direct bridge until Stripe's own PayPal activates (removal recipe in server/payments/paypal.ts)
   feeds/ middleware/ plugins/
-shared/                    ← used by BOTH sides: money, locales, markets, schemas, errors, organisation, receiptLanguage, campaign
+shared/                    ← used by BOTH sides: money, locales, markets, schemas, errors, organisation, receiptLanguage, campaign, promoScope
 i18n/locales/              ← 6 files × 931 keys
 cms/                       ← Sanity Studio, its own app and package.json, excluded from Vercel
 scripts/                   ← the gates + dev-db + seed-inventory + seed-candidate + redact-sanity-order-pii
-tests/                     ← unit/ (31 files) integration/ (16 suites, real PostgreSQL) e2e/ (5 browser gates + playwright/ candidate specs)
+tests/                     ← unit/ (32 files) integration/ (16 suites, real PostgreSQL) e2e/ (5 browser gates + playwright/ candidate specs)
 skills/reality-check/      ← the portable working method
 docs/                      ← see docs/README.md
 ```

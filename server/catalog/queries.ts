@@ -222,7 +222,8 @@ export const PROMO = `{
   validFrom,
   validUntil,
   isActive,
-  "applicableProductIds": applicableProducts[]._ref
+  "applicableProductIds": applicableProducts[]._ref,
+  applicableProductTypes
 }`
 
 /**
