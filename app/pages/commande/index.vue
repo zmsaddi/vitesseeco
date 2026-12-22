@@ -5,6 +5,7 @@ import { loadStripe, type StripeEmbeddedCheckout } from '@stripe/stripe-js'
 import { ONLINE_HOLD_MS } from '~~/shared/holds'
 import { buyNowQuery } from '~~/shared/buyNow'
 import { readBuyNow } from '~~/shared/readBuyNow'
+import { paypalSdkUrl } from '~~/shared/paypal'
 
 /**
  * Checkout.
@@ -788,8 +789,7 @@ function loadPayPalSdk(): Promise<unknown> {
   if (paypalSdkLoading) return paypalSdkLoading
   paypalSdkLoading = new Promise((resolve, reject) => {
     const script = document.createElement('script')
-    const clientId = encodeURIComponent(config.public.paypalClientId as string)
-    script.src = `https://www.paypal.com/sdk/js?client-id=${clientId}&currency=EUR&intent=capture&components=buttons`
+    script.src = paypalSdkUrl(config.public.paypalClientId as string)
     script.async = true
     script.onload = () => resolve((window as { paypal?: unknown }).paypal)
     script.onerror = () => {

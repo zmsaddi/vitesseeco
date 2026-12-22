@@ -22,6 +22,7 @@ import {
   toState,
   voidAuthorization,
 } from '../../server/payments/paypal'
+import { paypalSdkUrl } from '../../shared/paypal'
 
 const SANDBOX = 'https://api-m.sandbox.paypal.com'
 
@@ -238,5 +239,21 @@ describe('toState', () => {
     expect(state.authorizationStatus).toBe('CREATED')
     expect(state.captureId).toBe('C')
     expect(state.captureStatus).toBe('COMPLETED')
+  })
+})
+
+describe('paypalSdkUrl', () => {
+  it('loads the buttons with the intent the server gives the order, or PayPal refuses the approval', async () => {
+    route = () => json({ id: 'PP-ORDER-1' }, 201)
+    await createPayPalOrder({ orderNumber: 'ORD-TEST00001', total: 95000 as Cents })
+    const orderIntent = String(bodyOf((u) => u.endsWith('/v2/checkout/orders')).intent)
+
+    const sdk = new URL(paypalSdkUrl('client id&é'))
+
+    expect(`${sdk.origin}${sdk.pathname}`).toBe('https://www.paypal.com/sdk/js')
+    expect(sdk.searchParams.get('intent')).toBe(orderIntent.toLowerCase())
+    expect(sdk.searchParams.get('client-id')).toBe('client id&é')
+    expect(sdk.searchParams.get('currency')).toBe('EUR')
+    expect(sdk.searchParams.get('components')).toBe('buttons')
   })
 })
