@@ -22,6 +22,7 @@
  */
 import { AppError, ERROR_CODES } from '../../shared/errors'
 import { toDecimalString, type Cents } from '../../shared/money'
+import { PAYPAL_ORDER_INTENT } from '../../shared/paypal'
 
 const PAYPAL_API = {
   sandbox: 'https://api-m.sandbox.paypal.com',
@@ -148,7 +149,7 @@ export async function createPayPalOrder(input: CreatePayPalOrderInput): Promise<
     body: {
       // AUTHORIZE, not CAPTURE: the payer's approval places a hold, and the
       // money is taken later (owner confirmation) or the hold is voided.
-      intent: 'AUTHORIZE',
+      intent: PAYPAL_ORDER_INTENT,
       purchase_units: [
         {
           reference_id: input.orderNumber,
